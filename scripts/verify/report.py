@@ -69,7 +69,10 @@ def load_db(rest):
     solutions = table("solutions")
     links = table("problem_hierarchies")
     try:
-        hints = table("problem_hints")
+        # One row per problem (key problem_id) with a list of hints; checks.py reads one hint per row.
+        rows = table("problem_hints", pk=("problem_id",))
+        hints = [{"problem_id": r.get("problem_id"), "content": h if isinstance(h, str) else json.dumps(h, ensure_ascii=False)}
+                 for r in rows for h in (r.get("hints") or [])]
     except RuntimeError:
         hints = None  # table not created yet (supabase/sql/problem_hints.sql)
     return problems, solutions, links, hints
