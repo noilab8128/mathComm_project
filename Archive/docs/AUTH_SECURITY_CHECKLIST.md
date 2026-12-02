@@ -103,7 +103,7 @@
 | 5.2 | 비용이 드는 AI API 보호 | 🔧 | **로그인 없이 누구나 호출할 수 있었음** (OpenAI 비용 남용). `analyze-problem`, `generate-solution`, `generate-related-problems`는 이제 관리자만 |
 | 5.3 | 역할 변경 API의 입력 검증 | 🔧 | `newRole`은 "admin" / "user"만 |
 | 5.4 | 모든 사용자 API가 세션을 확인 | ✅ | `src/app/api/user/*`, community, check-answer, hints, guide. 공개 API는 categories, leaderboard, preview뿐 |
-| 5.5 | 관리자 문제 편집이 서버를 거침 | ❌ ❓ | `admin/problems`는 브라우저에서 **공개(anon) 키로** `problems`·`solutions`를 직접 쓰고 지움 (`problemsAPI`, `src/lib/supabase.ts`). 이것이 동작한다면 RLS가 anon 쓰기를 허용하는 것이고, 그러면 **누구나 공개 키로 문제와 정답을 수정·삭제할 수 있음.** 1b 쿼리로 확인 후, 쓰기를 `requireAdmin()` API로 옮기고 anon 쓰기 정책 제거 |
+| 5.5 | 관리자 문제 편집이 서버를 거침 | 🔧 (2026-10-26, `security/phase2`) 쓰기를 `/api/admin/problems`, `/api/admin/problem-hierarchies`로 옮김. 배포 후 `auth_hardening.sql` 3부로 정책 삭제. 이전 내용: | `admin/problems`는 브라우저에서 **공개(anon) 키로** `problems`·`solutions`를 직접 쓰고 지움 (`problemsAPI`, `src/lib/supabase.ts`). 이것이 동작한다면 RLS가 anon 쓰기를 허용하는 것이고, 그러면 **누구나 공개 키로 문제와 정답을 수정·삭제할 수 있음.** 1b 쿼리로 확인 후, 쓰기를 `requireAdmin()` API로 옮기고 anon 쓰기 정책 제거 |
 | 5.6 | 관리자 작업 기록 | ⚠️ | 역할 변경, XP 조정에 누가 언제 했는지 남지 않음 (`admin_audit_log` 권장) |
 | 5.7 | 관리자 로그인 페이지 | ✅ | `/top-secret`은 Google 로그인 버튼뿐이고 권한은 `user_roles`로 판단 |
 
