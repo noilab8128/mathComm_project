@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireReviewer } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { apiErrorMessage } from '@/lib/verification';
-import { CHECK_WORKFLOWS, github, githubSettings, latestRun as latestWorkflowRun } from '@/lib/githubActions';
+import { CHECK_WORKFLOWS, github, githubSettings, latestRun as latestWorkflowRun, workflowState } from '@/lib/githubActions';
 
 // GET  /api/admin/reviews/recheck -> { configured, run, lastCheckedAt }   state of the automatic check
 // POST /api/admin/reviews/recheck -> starts the "Verify problems" GitHub Actions workflow (.github/workflows/verify-problems.yml)
@@ -49,6 +49,10 @@ export async function POST() {
     }
     try {
         // One run at a time: a run that is queued or running already covers this request.
+        // A workflow that is turned off cannot be started (GitHub answers 422): say so instead of blaming the token.
+        if ((await workflowState(cfg.token, cfg.repo, WORKFLOW)) !== 'active') {
+            return NextResponse.json({ error: 'The automatic check is turned OFF. Turn it ON with the switch above, then run it.' }, { status: 412 });
+        }
         const run = await latestRun(cfg.token, cfg.repo);
         if (run && run.status !== 'completed') {
             return NextResponse.json({ error: 'A check is already running. It takes about two minutes.', run }, { status: 409 });
