@@ -255,8 +255,8 @@ Example: 39 + 93 = 132, 132 + 231 = 363.
 |---|---|---|---|
 | 1 | Kangaroo | How many steps does 57 take to become a palindrome? | **2** |
 | 2 | MATHCOUNTS | How many steps does 87 take? | **4** |
-| 3 | AMC 8 | How many two-digit numbers become a palindrome after exactly one step? | **53** |
-| **Challenge** | AIME | How many three-digit numbers become a palindrome after exactly one step? | **233** |
+| 3 | AMC 8 | For how many two-digit numbers n is n plus its reverse a palindrome? Count n even if n itself is a palindrome, such as 22. | **53** |
+| **Challenge** | AIME | For how many three-digit numbers n is n plus its reverse a palindrome? Count n even if n itself is a palindrome, such as 121. (The reverse of 120 is 21.) | **233** |
 
 **Short solutions**
 - Step 2: 87 → 165 → 726 → 1353 → 4884.
