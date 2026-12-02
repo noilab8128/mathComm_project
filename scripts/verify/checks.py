@@ -179,10 +179,18 @@ def check_problem(problem, solutions, hints=None):
 
     if value is not None and hints:
         answer_text = show(value)
-        for hint in hints:
-            text = hint.get("content") or hint.get("hint") or hint.get("text") or ""
-            if len(answer_text) >= 2 and re.search(rf"(?<![\d/]){re.escape(answer_text)}(?![\d/])", text):
-                issues.append(Issue("HINT_LEAK", "warn", f"힌트에 정답({answer_text})이 그대로 있음"))
+        number = re.compile(rf"(?<![\d/]){re.escape(answer_text)}(?![\d/])")
+        # The answer number already in the problem text (e.g. "d(12) + d(18)" with answer 12) is not a leak.
+        if len(answer_text) >= 2 and not number.search(problem.get("content") or ""):
+            for hint in hints:
+                text = hint.get("content") or hint.get("hint") or hint.get("text") or ""
+                if not number.search(text):
+                    continue
+                # "Example:" hints work the setup with other numbers on purpose; a match there is usually a coincidence.
+                if text.lstrip().lower().startswith("example"):
+                    issues.append(Issue("HINT_LEAK", "info", f"예시 힌트에 정답과 같은 수({answer_text})가 있음 (우연일 수 있음)"))
+                else:
+                    issues.append(Issue("HINT_LEAK", "warn", f"힌트에 정답({answer_text})이 그대로 있음"))
                 break
     return issues
 

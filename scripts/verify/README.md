@@ -87,7 +87,7 @@ python3 scripts/verify/report.py --no-l1    # DB 검사만 (markdown 대조와 �
 | `STEP_REFERENCE` | 경고 | 다른 단계의 답을 가리킴 (규칙 5.4) |
 | `ANSWER_SENTENCE` | 경고 | 예전 안내 문장("Answer with a single number.")이 분수 요청과 함께 나오거나 두 번 나옴 (10-25 §8.2). 새 문장 "…, such as 42 or 3/8."은 해당 없음 |
 | `CATEGORY_MISSING` | 경고 | 세부 카테고리 없음 (운영 정책 2.3) |
-| `HINT_LEAK` | 경고 | 힌트에 정답이 그대로 있음 (힌트 테이블이 생긴 뒤) |
+| `HINT_LEAK` | 경고 | 힌트에 정답이 그대로 있음. 정답 숫자가 문제 본문에도 있으면 제외, "Example:" 예시 힌트에서만 보이면 참고(info) |
 | `BROKEN_LINK` | 실패 | 사다리 연결이 없는 문제를 가리킴 |
 | `STEP_ORDER_DUPLICATE` | 경고 | 같은 사다리 안 순서 번호 중복 |
 | `CHALLENGE_ANSWER_REPEATED` | 경고 | Challenge 정답이 단계 정답과 같아 추측으로 맞힐 수 있음 (규칙 4.3) |
