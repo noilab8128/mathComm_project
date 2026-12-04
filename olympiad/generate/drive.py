@@ -20,8 +20,9 @@ FOLDER = "application/vnd.google-apps.folder"
 PDF = "application/pdf"
 MAX_BYTES = 25_000_000  # a request to Claude may be at most 32 MB, and base64 adds a third
 
-# Folders of tools, split copies and pictures: no papers to read.
-SKIP_FOLDERS = re.compile(r"split_imo|pictures|pythoncode|egg-info|__pycache__|olympiad_splitter|byhands", re.I)
+# Folders of tools, split copies and pictures: no papers to read. "split" covers IMO/Split PDFs (one PDF per
+# problem, cut from the papers in IMO/Single PDFs), split_imo and olympiad_splitter.
+SKIP_FOLDERS = re.compile(r"split|pictures|pythoncode|egg-info|__pycache__|byhands", re.I)
 # IMO Shortlist 2006-2024: carded by hand before the automation (olympiad/data/idea_cards).
 CARDED_BEFORE = re.compile(r"^IMO20(0[6-9]|1\d|2[0-4])SL\.pdf$", re.I)
 

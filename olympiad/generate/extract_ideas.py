@@ -145,9 +145,13 @@ def cards_from_pdf(client, budget, model: str, effort: str, file_row: dict, pdf:
 
 def process_new_files(db, drive, client, budget, *, model: str, effort: str, max_files: int) -> dict:
     """Extract cards from up to max_files new papers (newest first). Returns counts for the run record."""
+    from drive import SKIP_FOLDERS
+
     todo = db.select("source_files", select="drive_file_id,name,path,attempts,status",
                      status="in.(new,failed)", attempts=f"lt.{MAX_ATTEMPTS}",
-                     order="status.desc,modified_time.desc.nullslast", limit=str(max_files))
+                     order="status.desc,modified_time.desc.nullslast")
+    # Files recorded before their folder was added to SKIP_FOLDERS (e.g. split copies) are never read.
+    todo = [r for r in todo if not SKIP_FOLDERS.search(r.get("path") or "")]
     processed = cards_added = 0
     for row in todo[:max_files]:
         if not budget.can_afford(EST_COST_PER_FILE):
