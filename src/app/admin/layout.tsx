@@ -4,7 +4,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Users, BookOpen, Megaphone, Home, LogOut, ChevronLeft, ChevronRight, Menu, X, ShieldAlert, User, Settings, PanelLeftClose, PanelLeftOpen, ClipboardCheck } from "lucide-react";
+import { Users, BookOpen, Megaphone, Home, LogOut, ChevronLeft, ChevronRight, Menu, X, ShieldAlert, User, Settings, PanelLeftClose, PanelLeftOpen, ClipboardCheck, Sparkles } from "lucide-react";
 import { isAdminRole, isRole, ROLE_LABELS } from "@/lib/roles";
 import { signOut, useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
@@ -33,6 +33,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { name: "Users", href: "/admin/users", icon: <Users className="w-5 h-5" />, adminOnly: true },
         { name: "Problems", href: "/admin/problems", icon: <BookOpen className="w-5 h-5" />, adminOnly: true },
         { name: "Reviews", href: "/admin/reviews", icon: <ClipboardCheck className="w-5 h-5" />, adminOnly: false },
+        { name: "Generation", href: "/admin/generation", icon: <Sparkles className="w-5 h-5" />, adminOnly: true },
         { name: "Notices", href: "/admin/notices", icon: <Megaphone className="w-5 h-5" />, adminOnly: true },
     ];
     const navItems = allNavItems.filter(item => isAdmin || !item.adminOnly);
