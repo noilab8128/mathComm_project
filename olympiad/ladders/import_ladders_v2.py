@@ -108,7 +108,7 @@ def extras_rows(ladder, body):
     return rows
 
 
-def build(md):
+def build(md, source=SOURCE):
     blocks = {b.split("\n", 1)[0].split("—", 1)[0].strip(): b for b in re.split(r"^### Ladder ", md, flags=re.M)[1:]}
     out = []
     for ladder in parse(md):
@@ -137,7 +137,7 @@ def build(md):
                     "level": difficulty_label(difficulty),
                     "tags": [n for _, n in cats] + ["Ladder", plain(ladder["name"]), r["level"]],
                     "concepts": [c.strip() for c in plain(ladder["field"]).split(";") if c.strip()],
-                    "source": SOURCE, "license": LICENSE,
+                    "source": source, "license": LICENSE,
                     "is_generated": not is_ch, "is_reviewed": False,
                 },
                 "solution": {"content": f"Answer: {answer}" + (f"\n\n{explanation}" if explanation else ""),
@@ -191,8 +191,10 @@ def update_text(db, lad, ids):
             print(f"         updated {p['problem']['title']}: {', '.join(changed)}")
 
 
-def apply(db, ladders, rewrite=False):
-    r = db.http.get(f"{db.url}/problems", params={"select": "id,title", "source": f"eq.{SOURCE}"}, timeout=30)
+def apply(db, ladders, rewrite=False, source=SOURCE):
+    """Write the ladders; returns {ladder key: {step: problem id}} (step = "1", "2", ..., "Challenge")."""
+    r = db.http.get(f"{db.url}/problems", params={"select": "id,title", "source": f"eq.{source}"}, timeout=30)
+    all_ids = {}
     existing = {row["title"]: row["id"] for row in db._check(r, "read problems").json()}
     for lad in ladders:
         ch = next(p for p in lad["problems"] if p["step"] == "Challenge")
@@ -227,6 +229,7 @@ def apply(db, ladders, rewrite=False):
                 sys.exit(f"  FAILED Ladder {lad['key']}; rolled back its {len(created)} problem(s).\n  {exc}")
 
         root_id = ids["Challenge"]
+        all_ids[lad["key"]] = ids
         # Extras: replace this ladder's rows (a bulk insert needs the same keys in every row)
         db._check(db.http.delete(f"{db.url}/ladder_extras", params={"root_problem_id": f"eq.{root_id}"}, timeout=30),
                   "delete old extras")
@@ -250,6 +253,7 @@ def apply(db, ladders, rewrite=False):
             db._check(r, "upsert guide")
             print(f"         guide: {len(guide['analysis'])} observations, {len(guide['flow'])} flow moves; "
                   f"extras: {len(rows)} rows")
+    return all_ids
 
 
 def remove(db):

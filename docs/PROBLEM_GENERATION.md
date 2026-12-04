@@ -2,6 +2,7 @@
 
 - 작성: 2026-10-21
 - 수정: 2026-11-20. 단계 문장 점검(3.3, 4장), 예시 힌트(3.4), 이미 올라간 문제 고치기·지우기(6.2–6.4)를 더함
+- 수정: 2026-12-02. 자동으로 만들기(10장, 2주마다 사다리 3개)를 더함
 - 대상: Math Quest 사다리 문제 (지금 사이트의 48개 사다리, 238문제와 앞으로 만들 문제)
 - 자세한 규칙: [LADDER_RULES_v2.md](../olympiad/ladders/LADDER_RULES_v2.md) (영어, 규칙 원문)
 - 관련: [OPERATING_POLICY.md](OPERATING_POLICY.md) 6.5–6.6, [SKILL_TREE_RULES.md](SKILL_TREE_RULES.md) 2.3,
@@ -303,3 +304,61 @@ python3 ladders/patch_live_text.py <scratchpad>/old.md ladders/v2/LADDERS_v2_bat
    새 사다리(`--only`)와 힌트(`--hints-only`)에만 씁니다.
 8. **지우기 전에 백업.** 지울 행을 먼저 파일로 저장합니다.
 9. **학생 입장에서 한 번 읽기.** 단계 하나만 보고 풀 수 있는지, 낱말이 한 뜻인지, 예시가 답을 알려 주지 않는지.
+
+---
+
+## 10. 자동으로 만들기: 2주마다 사다리 3개 (2026-12-02)
+
+사람이 하던 ①–⑤를 매달 1일과 15일에 GitHub Actions가 대신 합니다. 켜고 끄기는 `/admin/generation`의 스위치로 합니다
+(Osang의 `/admin/reviews` 자동 검사 스위치와 같은 방식: 워크플로를 GitHub API로 켜고 끔).
+
+### 10.1 흐름
+
+```
+매달 1일·15일 09:00 KST (.github/workflows/generate-problems.yml → olympiad/generate/run_daily.py)
+ 1. Drive     "Mathematics Materials" 폴더의 PDF 목록 → 새 파일·바뀐 파일을 source_files에 기록
+ 2. 아이디어  새 논문 최대 3개 → Claude가 풀고 카드 작성 (idea_cards, origin 'auto')
+ 3. 사다리    안 쓴 카드 3장 무작위 (ladder fit good 먼저, 네 분야 고르게) → 사다리 + verify 스크립트
+ 4. 검사      컴퓨터가 직접: import 형식 검사, lint_ladders 0 error, 힌트(Example 1줄, 단계당 1개, Challenge 2개,
+              답 노출 없음), verify 스크립트 실행(모든 답을 다시 계산해 표와 비교). 실패하면 한 번 고쳐 보고, 그래도
+              실패하면 버림(failed_checks)
+ 5. 올리기    통과한 사다리만, source "MathQuest Ladders auto", 키 AU1, AU2, … 학생에게는 숨김 상태
+              (problem_visibility.sql). 숨김이 아니면 올린 것을 지우고 실패로 기록
+그날 밤 03:00 KST  Osang의 밤 검사(L0, L1, L2·L4)가 새 문제도 검사 → /admin/reviews에서 사람이 승인하면 공개
+```
+
+- 카드 규칙은 2장과 같음: 아이디어만 우리 말로, 확실히 풀지 못한 문제는 건너뜀. AMC·MATHCOUNTS·Kangaroo는
+  "아이디어가 있는 문제"만 카드로 만듦(논문당 0–8장). 답 키나 풀이가 PDF에 있으면 비교하고, 다르면 건너뜀.
+- 이미 손으로 카드를 만든 IMO Shortlist 2006–2024 PDF와 도구·그림 폴더(Split_IMO, Pictures, PythonCode)는 읽지 않음.
+- 기록: `generation_runs`(실행마다 개수와 비용), `generated_ladders`(사다리 마크다운, verify 스크립트, 검사 결과).
+  모두 내부용 테이블(RLS, 정책 없음). 공개 저장소에는 사다리 파일을 만들지 않음.
+- 로그는 공개이므로 개수와 키만 출력함.
+
+### 10.2 비용
+
+- 모델: Claude Opus 5.5 (`GEN_MODEL`로 바꿀 수 있음). 추정: 논문 1개 약 $1–2, 사다리 1개 약 $1–3.
+- 한 번 실행에 `GEN_MAX_COST`(기본 $15)를 넘으면 새 일을 시작하지 않음. 사다리 3개 + 논문 3개 기준 한 번에 약 $6–15, 한 달(2번) 약 $12–30 (2026-12-02: 비용 때문에 "매일 5개"에서 "2주마다 3개"로 바꿈). 새 논문을 읽지 않으려면(`GEN_MAX_FILES` = 0) 한 달 약 $6–18.
+- Anthropic 콘솔에서 **생성 전용 workspace**를 만들고 월 사용 한도를 걸어 두기를 권장.
+
+### 10.3 처음 한 번 설정
+
+1. Supabase SQL Editor에서 `supabase/sql/problem_generation.sql` 실행.
+2. Anthropic API 키 → GitHub 저장소 Settings → Secrets → `ANTHROPIC_API_KEY_GENERATE`.
+3. Google Cloud: 프로젝트 → Google Drive API 사용 설정 → 서비스 계정 → JSON 키 만들기.
+   Drive에서 "Mathematics Materials" 폴더를 서비스 계정 이메일에 **뷰어**로 공유.
+   JSON 파일 내용 전체 → Secret `GOOGLE_SERVICE_ACCOUNT_JSON`.
+4. GitHub Settings → Variables: `DRIVE_FOLDER_ID`(폴더 주소의 마지막 부분), `SUPABASE_ANON_KEY`(공개 anon 키).
+   선택: `GEN_LADDERS`, `GEN_MAX_FILES`, `GEN_MAX_COST`, `GEN_MODEL`.
+5. `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`는 Osang의 검사가 이미 쓰는 Secret을 그대로 씀.
+   스위치는 Netlify의 `GITHUB_DISPATCH_TOKEN`을 그대로 씀.
+6. 예약 실행은 기본 브랜치(main)의 워크플로만 돌아감: develop을 main에 합친 뒤부터 동작.
+7. `/admin/generation`에서 **Test run**(올리지 않고 초안만) → 결과 확인 → 스위치 ON.
+
+### 10.4 사람이 할 일
+
+- 실행 뒤(1일·15일) `/admin/reviews`에서 새 문제(AU…) 검토·승인. `/admin/generation`의 "Generated ladders"에서 이름을 누르면
+  그 사다리의 검토 화면으로 감.
+- 실패한 사다리(Failed checks)는 비용만 쓰고 올라가지 않음. 같은 카드가 두 번 실패하면 다시 고르지 않음.
+- Test run의 초안을 올리려면: `python3 olympiad/generate/make_ladders.py --upload-draft AU3` (검사를 다시 하고 올림).
+- 손으로 만든 사다리 파일 하나를 같은 검사로 확인하려면:
+  `python3 olympiad/generate/make_ladders.py --check 파일.md --verify 파일.py --key AU0 --category 109`
