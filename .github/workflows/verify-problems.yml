@@ -2,8 +2,9 @@
 # Runs scripts/verify/report.py --save against the live Supabase DB: L0 rules, L1 markdown comparison and the
 # verify scripts; results go to problem_verification_status / problem_verifications (shown on /admin/reviews).
 #
-# When: every night, by hand (Actions tab -> "Verify problems" -> Run workflow), or from the "Run automatic check"
-# button on /admin/reviews (src/app/api/admin/reviews/recheck/route.ts, workflow_dispatch).
+# When: every night, by hand (Actions tab -> "Verify problems" -> Run workflow), from the "Run automatic check"
+# button on /admin/reviews (src/app/api/admin/reviews/recheck/route.ts, workflow_dispatch), and right after a
+# "Generate problems" run (workflow_run), so new problems do not wait for the night. The AI check follows it.
 #
 # The repository is public, so Actions logs are public: report.py prints counts only, and the report files
 # (which contain answers) stay on the runner and are not uploaded.
@@ -15,6 +16,9 @@ name: Verify problems
 on:
   schedule:
     - cron: "0 18 * * *"   # 18:00 UTC = 03:00 KST
+  workflow_run:
+    workflows: ["Generate problems"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       requested_by:
@@ -31,6 +35,8 @@ concurrency:
 
 jobs:
   verify:
+    # After a generation run: only if it finished (success, or partly done), not if it was cancelled or skipped
+    if: github.event_name != 'workflow_run' || contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -44,7 +50,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          REQUESTED_BY: ${{ github.event.inputs.requested_by || github.event_name }}
+          REQUESTED_BY: ${{ github.event.inputs.requested_by || (github.event_name == 'workflow_run' && 'after Generate problems') || github.event_name }}
         run: |
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
             echo "::error::Repository secrets SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are not set."

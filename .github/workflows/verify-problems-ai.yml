@@ -2,7 +2,8 @@
 # L2: the model solves the problem on its own (Code Interpreter) and we compare its answer with the stored one.
 # L4: other plausible readings of the problem. Results are warnings on /admin/reviews; nothing is hidden by them.
 #
-# When: every night after the regular check (only new or changed problems), or by hand:
+# When: every night after the regular check (only new or changed problems), right after a regular check that
+# followed a "Generate problems" run (workflow_run), or by hand:
 #   Actions -> "Verify problems (AI)" -> Run workflow
 #     pilot:   sample = 10 (and recheck to compare another model on the same problems)
 #     exact:   ids = id1,id2
@@ -16,6 +17,9 @@ name: Verify problems (AI)
 on:
   schedule:
     - cron: "40 18 * * *"   # 18:40 UTC = 03:40 KST, after "Verify problems"
+  workflow_run:
+    workflows: ["Verify problems"]
+    types: [completed]
   workflow_dispatch:
     inputs:
       model:
@@ -51,6 +55,11 @@ concurrency:
 
 jobs:
   ai-check:
+    # workflow_run: only when the regular check itself ran after problem generation (not after every nightly or
+    # manual check: the nightly AI run at 03:40 covers those)
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
