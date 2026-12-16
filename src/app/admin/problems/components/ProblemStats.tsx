@@ -3,7 +3,7 @@ import { Card } from "@/components/ui/card";
 
 interface ProblemStatsProps {
     /** Counts over every problem that matches the filters (server), or null while loading */
-    stats: { total: number; easy: number; medium: number; hard: number } | null;
+    stats: { total: number; easy: number; medium: number; hard: number; ladders?: number; singles?: number } | null;
     /** Whether a filter or search narrows the list */
     filtered: boolean;
 }
@@ -11,7 +11,10 @@ interface ProblemStatsProps {
 export function ProblemStats({ stats, filtered }: ProblemStatsProps) {
     const scope = filtered ? "Matching the filters" : "All problems";
     const cards = [
-        { title: "Total Problems", value: stats?.total, note: scope },
+        {
+            title: "Total Problems", value: stats?.total,
+            note: stats?.ladders !== undefined ? `${scope} · ${stats.ladders} ladders, ${stats.singles} single` : scope,
+        },
         { title: "Easy (1-3)", value: stats?.easy, note: "Beginner level" },
         { title: "Medium (4-6)", value: stats?.medium, note: "Intermediate level" },
         { title: "Hard (7-10)", value: stats?.hard, note: "Advanced level" },

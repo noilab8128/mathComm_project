@@ -111,6 +111,19 @@ export function ProblemList({
     const isTopLevel = (problem: Problem) =>
         !problem.parentProblemId || !byId.has(problem.parentProblemId) || inLoop(problem);
     const topLevel = problems.filter(isTopLevel);
+    // Every problem linked below `id` (a ladder's steps), without repeats
+    const descendants = (id: string): Problem[] => {
+        const out: Problem[] = [];
+        const seen = new Set([id]);
+        const stack = [id];
+        while (stack.length) {
+            const cur = stack.pop();
+            for (const p of problems) {
+                if (p.parentProblemId === cur && !seen.has(p.id)) { seen.add(p.id); out.push(p); stack.push(p.id); }
+            }
+        }
+        return out;
+    };
 
     const getDifficultyColor = (diff: number) => {
         if (diff <= 3) return "bg-green-100 text-green-800 border-green-200";
@@ -218,25 +231,10 @@ export function ProblemList({
                                                     const childProblems = problems.filter(p =>
                                                         p.parentProblemId === problem.id && !childPath.has(p.id) && !isTopLevel(p));
 
-                                                    // Group by stage/solution
-                                                    const groups = new Map<string, Problem[]>();
-                                                    childProblems.forEach(p => {
-                                                        const groupKey = p.hierarchyInfo?.stageName || "General";
-                                                        if (!groups.has(groupKey)) groups.set(groupKey, []);
-                                                        groups.get(groupKey)!.push(p);
-                                                    });
-
-                                                    // Sort groups by sequence order of first item
-                                                    const sortedGroups = Array.from(groups.entries()).sort((a, b) => {
-                                                        const seqA = a[1][0].hierarchyInfo?.sequenceOrder || 0;
-                                                        const seqB = b[1][0].hierarchyInfo?.sequenceOrder || 0;
-                                                        return seqA - seqB;
-                                                    });
-
-                                                    // Sort children in each group by difficulty DESCENDING (Standard -> Easier)
-                                                    for (const group of sortedGroups) {
-                                                        group[1].sort((a, b) => b.difficulty - a.difficulty);
-                                                    }
+                                                    // Ladder order: Step 1, Step 2, ... (the link's sequence order), as students climb
+                                                    childProblems.sort((a, b) =>
+                                                        (a.hierarchyInfo?.sequenceOrder ?? 999) - (b.hierarchyInfo?.sequenceOrder ?? 999)
+                                                        || a.title.localeCompare(b.title));
 
                                                     const explicitLinkedProblems = problem.linkedProblems
                                                         ? problems.filter(p =>
@@ -276,7 +274,7 @@ export function ProblemList({
                                                                 />
                                                             </TableCell>
                                                             <TableCell className="font-medium">
-                                                                <div className="flex items-center gap-2" style={{ paddingLeft: `${depth * 24}px` }}>
+                                                                <div className="flex flex-wrap items-center gap-2" style={{ paddingLeft: `${depth * 24}px` }}>
                                                                     {hasChildren && (
                                                                         <button
                                                                             onClick={(e) => {
@@ -296,6 +294,9 @@ export function ProblemList({
                                                                         {problem.title}
                                                                     </span>
 
+                                                                    {depth === 0 && hasChildren && <LadderSummary members={[problem, ...descendants(problem.id)]} />}
+                                                                    {!(depth === 0 && hasChildren) && <ReviewBadge problem={problem} />}
+
                                                                     {problem.isHidden && (
                                                                         <Badge variant="secondary" className="text-xs bg-slate-200 text-slate-700" title="Students cannot see this problem until it is approved on the Reviews page.">
                                                                             Hidden
@@ -309,8 +310,8 @@ export function ProblemList({
                                                                     )}
 
                                                                     {problem.isGenerated && (
-                                                                        <Badge variant="secondary" className={`text-xs ${problem.isReviewed ? "bg-green-100 text-green-700" : "bg-orange-100 text-orange-700"}`}>
-                                                                            {problem.isReviewed ? "AI (Reviewed)" : "AI (Pending Review)"}
+                                                                        <Badge variant="secondary" className="text-xs bg-slate-100 text-slate-600" title="Written by AI. The review state is the badge next to the title.">
+                                                                            AI-made
                                                                         </Badge>
                                                                     )}
                                                                 </div>
@@ -381,26 +382,8 @@ export function ProblemList({
                                                     ];
 
                                                     if (isExpanded && hasChildren) {
-                                                        // Render groups
-                                                        sortedGroups.forEach(([groupName, groupProblems]) => {
-
-                                                            // If multiple groups, show separator/header
-                                                            if (sortedGroups.length > 1) {
-                                                                rows.push(
-                                                                    <TableRow key={`group-${problem.id}-${groupName}`} className="bg-slate-50/50">
-                                                                        <TableCell colSpan={8} className="py-1">
-                                                                            <div className="flex items-center gap-2 text-xs font-semibold text-slate-700/80 uppercase tracking-wider" style={{ paddingLeft: `${(depth + 1) * 24 + 20}px` }}>
-                                                                                <span className="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
-                                                                                Stage: {groupName}
-                                                                            </div>
-                                                                        </TableCell>
-                                                                    </TableRow>
-                                                                );
-                                                            }
-
-                                                            groupProblems.forEach(child => {
-                                                                rows.push(...renderProblemRow(child, depth + 1, childPath));
-                                                            });
+                                                        childProblems.forEach(child => {
+                                                            rows.push(...renderProblemRow(child, depth + 1, childPath));
                                                         });
                                                     }
 
@@ -460,10 +443,10 @@ function Pagination({ currentPage, pageSize, totalCount, totalPages, disabled, o
     const pageButton = "h-8 min-w-8 px-2 rounded-md border text-sm tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:opacity-40 disabled:pointer-events-none";
 
     return (
-        <nav aria-label="Problem list pages" className="flex flex-wrap items-center justify-between gap-3 p-4 border-t bg-slate-50">
+        <nav aria-label="Problem list pages" title="A page counts ladders (with all their problems) and single problems" className="flex flex-wrap items-center justify-between gap-3 p-4 border-t bg-slate-50">
             <div className="flex items-center gap-3 text-sm text-slate-500">
                 <span>
-                    Showing {totalCount === 0 ? 0 : ((currentPage - 1) * pageSize) + 1}–{Math.min(currentPage * pageSize, totalCount)} of {totalCount.toLocaleString()} problems
+                    Showing {totalCount === 0 ? 0 : ((currentPage - 1) * pageSize) + 1}–{Math.min(currentPage * pageSize, totalCount)} of {totalCount.toLocaleString()} ladders and single problems
                 </span>
                 <label className="flex items-center gap-1.5">
                     <span>Per page</span>
@@ -517,5 +500,49 @@ function Pagination({ currentPage, pageSize, totalCount, totalPages, disabled, o
                 </form>
             </div>
         </nav>
+    );
+}
+
+const REVIEW_LABEL: Record<string, { text: string; cls: string }> = {
+    approved: { text: "Approved", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+    pending: { text: "Waiting", cls: "bg-slate-50 text-slate-600 border-slate-200" },
+    needs_recheck: { text: "Re-check", cls: "bg-violet-50 text-violet-700 border-violet-200" },
+    changes_requested: { text: "Changes requested", cls: "bg-amber-50 text-amber-800 border-amber-200" },
+    rejected: { text: "Rejected", cls: "bg-red-50 text-red-700 border-red-200" },
+};
+
+/** Review state of one problem: approved / waiting / ..., plus a mark when an automatic check flagged it. */
+function ReviewBadge({ problem }: { problem: Problem }) {
+    const r = REVIEW_LABEL[problem.reviewStatus ?? "pending"] ?? REVIEW_LABEL.pending;
+    const flagged = problem.autoStatus === "failed" || problem.autoStatus === "warning";
+    return (
+        <>
+            <Badge variant="outline" className={`text-[10px] px-1.5 py-0 h-5 font-normal ${r.cls}`}>{r.text}</Badge>
+            {flagged && (
+                <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-5 font-normal bg-amber-50 text-amber-800 border-amber-200" title={`Automatic check: ${problem.autoStatus}`}>
+                    ⚠ {problem.autoStatus}
+                </Badge>
+            )}
+        </>
+    );
+}
+
+/** One line about a whole ladder: size, difficulty range, review progress, hidden and flagged problems. */
+function LadderSummary({ members }: { members: Problem[] }) {
+    const diffs = members.map((m) => m.difficulty).filter((d) => typeof d === "number");
+    const approved = members.filter((m) => m.reviewStatus === "approved").length;
+    const hidden = members.filter((m) => m.isHidden).length;
+    const flagged = members.filter((m) => m.autoStatus === "failed" || m.autoStatus === "warning").length;
+    const chip = "text-[10px] px-1.5 py-0 h-5 font-normal";
+    return (
+        <span className="inline-flex flex-wrap items-center gap-1">
+            <Badge variant="outline" className={`${chip} bg-slate-50 text-slate-600 border-slate-200`}>Ladder · {members.length} problems</Badge>
+            {diffs.length > 0 && <Badge variant="outline" className={`${chip} bg-slate-50 text-slate-600 border-slate-200`}>D{Math.min(...diffs)}–D{Math.max(...diffs)}</Badge>}
+            <Badge variant="outline" className={`${chip} ${approved === members.length ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-slate-50 text-slate-600 border-slate-200"}`}>
+                Approved {approved}/{members.length}
+            </Badge>
+            {hidden > 0 && <Badge variant="outline" className={`${chip} bg-slate-200 text-slate-700 border-slate-300`}>{hidden} hidden</Badge>}
+            {flagged > 0 && <Badge variant="outline" className={`${chip} bg-amber-50 text-amber-800 border-amber-200`}>⚠ {flagged} flagged</Badge>}
+        </span>
     );
 }

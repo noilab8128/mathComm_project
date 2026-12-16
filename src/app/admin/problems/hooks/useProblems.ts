@@ -13,7 +13,7 @@ export function useProblems() {
     const [pageSize, setPageSize] = useState(20);
     const [totalCount, setTotalCount] = useState(0);
     // Counts over every problem matching the filters (GET /api/admin/problems -> stats), not only this page
-    const [stats, setStats] = useState<{ total: number; easy: number; medium: number; hard: number } | null>(null);
+    const [stats, setStats] = useState<{ total: number; easy: number; medium: number; hard: number; ladders?: number; singles?: number } | null>(null);
 
     // Filtering and sorting states
     const [filterCategory, setFilterCategory] = useState<string>("all");
@@ -88,7 +88,7 @@ export function useProblems() {
             const res = await fetch(`/api/admin/problems?${params}`);
             const body = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
-            const { problems: roots, children, hierarchies, count, sources, hiddenIds } = body;
+            const { problems: roots, children, hierarchies, count, sources, hiddenIds, statusById } = body;
 
             setTotalCount(count);
             setStats(body.stats ?? null);
@@ -132,6 +132,9 @@ export function useProblems() {
                     isReviewed: sp.is_reviewed,
                     // Hidden from students (problem_visibility.sql); null hiddenIds = could not be checked
                     isHidden: hidden.has(sp.id),
+                    // Review state (problem_verification_status), shown on each row
+                    reviewStatus: statusById?.[sp.id]?.reviewStatus ?? null,
+                    autoStatus: statusById?.[sp.id]?.autoStatus ?? null,
                     reviewerId: sp.reviewer_id,
                     parentProblemId: hierarchyLink?.parent_problem_id,
                     hierarchyInfo: hierarchyLink ? {

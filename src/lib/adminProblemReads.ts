@@ -53,6 +53,14 @@ export function parseListQuery(params: URLSearchParams): ProblemListQuery {
 
 type Row = Record<string, unknown> & { id: string };
 
+const CHUNK = 150; // ids per `in (...)` query, so the request URL stays short
+
+function chunks<T>(list: T[], size = CHUNK): T[][] {
+    const out: T[][] = [];
+    for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+    return out;
+}
+
 /** Ids among `ids` that the public key cannot read (hidden from students), or null if that could not be checked. */
 async function hiddenFromPublic(ids: string[]): Promise<string[] | null> {
     if (ids.length === 0) return [];
@@ -60,19 +68,30 @@ async function hiddenFromPublic(ids: string[]): Promise<string[] | null> {
     const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     if (!url || !anonKey) return null;
     const anon = createClient(url, anonKey, { auth: { persistSession: false } });
-    const { data, error } = await anon.from("problems").select("id").in("id", ids);
-    if (error) {
-        console.error("Admin problem list: visibility check failed:", error.message);
-        return null;
+    const visible = new Set<string>();
+    for (const part of chunks(ids)) {
+        const { data, error } = await anon.from("problems").select("id").in("id", part);
+        if (error) {
+            console.error("Admin problem list: visibility check failed:", error.message);
+            return null;
+        }
+        for (const r of data || []) visible.add((r as { id: string }).id);
     }
-    const visible = new Set((data || []).map((r: { id: string }) => r.id));
     return ids.filter((id) => !visible.has(id));
 }
 
-/**
- * One page of problems for the editor, plus what the list needs around it: the children of those problems, all
- * hierarchy links, the known sources and which of the loaded problems are hidden from students.
- */
+/** Every row of a light select, a page at a time (PostgREST returns at most 1000 rows per request). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function allRows<T>(make: () => any): Promise<T[]> {
+    const out: T[] = [];
+    for (let from = 0; ; from += 1000) {
+        const { data, error } = await make().range(from, from + 999);
+        if (error) throw error;
+        out.push(...((data || []) as T[]));
+        if (!data || data.length < 1000) return out;
+    }
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function withFilters(query: any, q: ProblemListQuery, difficulty = q.difficulty) {
     if (difficulty) query = query.in("difficulty", difficulty);
@@ -101,47 +120,107 @@ async function listStats(q: ProblemListQuery) {
     return { easy, medium, hard };
 }
 
+
+type Light = { id: string; created_at: string | null; difficulty: number | null };
+type Link = { parent_problem_id: string; child_problem_id: string; sequence_order: number | null };
+
+/**
+ * One page of the editor list, counted in units: a ladder (its top problem with every problem linked below it) or
+ * a single problem. Before 2026-12-16 a page was 20 problems, so a page showed only a few ladders and a ladder
+ * could be split over pages. A unit is listed when any of its problems matches the filters; the whole ladder is
+ * loaded. Also returned: all hierarchy links, the known sources, which loaded problems are hidden from students,
+ * their review state, and counts over every matching problem.
+ */
 export async function listProblems(q: ProblemListQuery) {
-    let query = withFilters(supabaseAdmin.from("problems").select("*, solutions(*)", { count: "exact" }), q);
-
-    if (q.sortBy === "difficulty_asc") query = query.order("difficulty", { ascending: true });
-    else if (q.sortBy === "difficulty_desc") query = query.order("difficulty", { ascending: false });
-    else query = query.order("created_at", { ascending: q.sortBy === "oldest" });
-
-    const from = (q.page - 1) * q.pageSize;
-    const { data: problems, error, count } = await query.range(from, from + q.pageSize - 1);
-    if (error) throw error;
-    const rows = (problems || []) as Row[];
-
-    const [childRes, hierarchyRes, sourceRes, stats] = await Promise.all([
-        rows.length > 0
-            ? supabaseAdmin.from("problem_hierarchies")
-                .select("child_problem:problems!child_problem_id(*, solutions(*))")
-                .in("parent_problem_id", rows.map((r) => r.id))
-            : Promise.resolve({ data: [], error: null }),
-        supabaseAdmin.from("problem_hierarchies").select("*"),
+    const [all, matched, links, sourceRes, stats] = await Promise.all([
+        allRows<Light>(() => supabaseAdmin.from("problems").select("id, created_at, difficulty").order("id")),
+        allRows<{ id: string }>(() => withFilters(supabaseAdmin.from("problems").select("id"), q).order("id")),
+        allRows<Link>(() => supabaseAdmin.from("problem_hierarchies").select("*").order("id")),
         supabaseAdmin.from("problems").select("source").not("source", "is", null).not("source", "eq", ""),
         listStats(q),
     ]);
-    if (childRes.error) throw childRes.error;
-    if (hierarchyRes.error) throw hierarchyRes.error;
     if (sourceRes.error) throw sourceRes.error;
 
-    const children = ((childRes.data || []) as { child_problem: Row | Row[] | null }[])
-        .flatMap((d) => (Array.isArray(d.child_problem) ? d.child_problem : d.child_problem ? [d.child_problem] : []));
+    // Units: follow parent links up to the top problem (a loop stops at the first repeat)
+    const byId = new Map(all.map((p) => [p.id, p]));
+    const parentOf = new Map<string, string>();
+    const childrenOf = new Map<string, Link[]>();
+    for (const l of links) {
+        if (!byId.has(l.parent_problem_id) || !byId.has(l.child_problem_id)) continue;
+        if (!parentOf.has(l.child_problem_id)) parentOf.set(l.child_problem_id, l.parent_problem_id);
+        const list = childrenOf.get(l.parent_problem_id) || [];
+        list.push(l);
+        childrenOf.set(l.parent_problem_id, list);
+    }
+    const rootOf = (id: string) => {
+        const seen = new Set([id]);
+        let cur = id;
+        while (parentOf.has(cur) && !seen.has(parentOf.get(cur)!)) {
+            cur = parentOf.get(cur)!;
+            seen.add(cur);
+        }
+        return cur;
+    };
+    const membersOf = (root: string) => {
+        const out: string[] = [];
+        const stack = [root];
+        const seen = new Set<string>();
+        while (stack.length) {
+            const id = stack.pop()!;
+            if (seen.has(id)) continue;
+            seen.add(id);
+            out.push(id);
+            for (const l of childrenOf.get(id) || []) stack.push(l.child_problem_id);
+        }
+        return out;
+    };
+
+    const roots = Array.from(new Set(matched.map((m) => rootOf(m.id)))).filter((id) => byId.has(id));
+    const time = (id: string) => byId.get(id)?.created_at || "";
+    const diff = (id: string) => byId.get(id)?.difficulty ?? 0;
+    roots.sort((a, b) =>
+        q.sortBy === "difficulty_asc" ? diff(a) - diff(b) || time(b).localeCompare(time(a))
+            : q.sortBy === "difficulty_desc" ? diff(b) - diff(a) || time(b).localeCompare(time(a))
+                : q.sortBy === "oldest" ? time(a).localeCompare(time(b)) : time(b).localeCompare(time(a)));
+
+    const from = (q.page - 1) * q.pageSize;
+    const pageRoots = roots.slice(from, from + q.pageSize);
+    const pageIds = Array.from(new Set(pageRoots.flatMap(membersOf)));
+
+    // Full rows (with solutions) and review state of the loaded problems
+    const fullRows: Row[] = [];
+    const statusById: Record<string, { reviewStatus: string; autoStatus: string }> = {};
+    for (const part of chunks(pageIds)) {
+        const [rowsRes, statusRes] = await Promise.all([
+            supabaseAdmin.from("problems").select("*, solutions(*)").in("id", part),
+            supabaseAdmin.from("problem_verification_status").select("problem_id, review_status, auto_status").in("problem_id", part),
+        ]);
+        if (rowsRes.error) throw rowsRes.error;
+        if (statusRes.error) throw statusRes.error;
+        fullRows.push(...((rowsRes.data || []) as Row[]));
+        for (const st of statusRes.data || []) {
+            statusById[st.problem_id] = { reviewStatus: st.review_status, autoStatus: st.auto_status };
+        }
+    }
+    const rootSet = new Set(pageRoots);
+    const order = new Map(pageRoots.map((id, i) => [id, i]));
+    const problems = fullRows.filter((r) => rootSet.has(r.id)).sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+    const children = fullRows.filter((r) => !rootSet.has(r.id));
+
     const sources = Array.from(new Set(
         ((sourceRes.data || []) as { source: string | null }[]).map((r) => r.source).filter((s): s is string => !!s),
     )).sort();
-    const loadedIds = Array.from(new Set([...rows, ...children].map((r) => r.id)));
+    const ladders = roots.filter((id) => (childrenOf.get(id) || []).length > 0).length;
 
     return {
-        problems: rows,
+        problems,
         children,
-        hierarchies: hierarchyRes.data || [],
-        count: count || 0,
-        stats: { total: count || 0, ...stats },
+        hierarchies: links,
+        count: roots.length, // units (ladders and single problems) matching the filters
+        stats: { total: matched.length, ...stats, ladders, singles: roots.length - ladders },
         sources,
-        hiddenIds: await hiddenFromPublic(loadedIds),
+        hiddenIds: await hiddenFromPublic(pageIds),
+        statusById,
     };
 }
 
