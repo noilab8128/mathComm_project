@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import MathPreview from "@/components/MathPreview";
-import { AlertTriangle, ArrowLeft, Loader2, RefreshCw, Info, Wrench } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Eye, EyeOff, Loader2, RefreshCw, Info, Wrench } from "lucide-react";
 import { AUTO_STYLE, REVIEW_STYLE, DECISION_LABEL, DECISION_STYLE } from "../styles";
 
 // Problem reviews: one problem. Admins and reviewers. Plan: Archive/docs/PROBLEM_VERIFICATION_PLAN_v2.md §3 and §6.
@@ -21,13 +21,15 @@ interface Review {
     id: string; reviewerId: string | null; reviewerName: string; decision: string; comment: string | null;
     autoStatus: string | null; createdAt: string; forCurrentContent: boolean;
 }
+interface Sibling { id: string; part: string | null; reviewStatus: string | null; autoStatus: string | null }
 interface Detail {
     me: { id: string; role: string };
     problem: {
         id: string; title: string; content: string; difficulty: number; level: string | null; tags: string[] | null;
         source: string | null; category_path: string | null; is_reviewed: boolean; ladder: string | null;
-        part: string | null; label: string | null; updated_at: string;
+        part: string | null; label: string | null; updated_at: string; visible: boolean | null;
     };
+    siblings: Sibling[];
     solutions: { id: string; content: string; sequence_order: number }[];
     verification: null | {
         autoStatus: string; autoSummary: Record<string, string>; reviewStatus: string; approvals: number;
@@ -91,6 +93,51 @@ function FixSteps({ source, ladder, isAdmin }: { source: string | null; ladder: 
     );
 }
 
+/** The other problems of this ladder (Step 1 … Challenge), with previous / next, so a ladder is reviewed in one go. */
+function LadderNav({ ladder, current, siblings }: { ladder: string; current: string; siblings: Sibling[] }) {
+    const i = siblings.findIndex((s) => s.id === current);
+    if (i < 0 || siblings.length < 2) return null;
+    const prev = siblings[i - 1];
+    const next = siblings[i + 1];
+    const navLink = "inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400";
+    return (
+        <nav aria-label={`Ladder ${ladder}`} className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="text-sm text-slate-600">
+                    Ladder <span className="font-medium text-slate-900">{ladder}</span>
+                    <span className="ml-2 tabular-nums">· {i + 1} of {siblings.length}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                    {prev
+                        ? <Link href={`/admin/reviews/${prev.id}`} className={navLink}><ChevronLeft className="w-4 h-4" aria-hidden="true" />{prev.part}</Link>
+                        : <span className={`${navLink} opacity-40 pointer-events-none`} aria-disabled="true"><ChevronLeft className="w-4 h-4" aria-hidden="true" />Previous</span>}
+                    {next
+                        ? <Link href={`/admin/reviews/${next.id}`} className={navLink}>{next.part}<ChevronRight className="w-4 h-4" aria-hidden="true" /></Link>
+                        : <span className={`${navLink} opacity-40 pointer-events-none`} aria-disabled="true">Next<ChevronRight className="w-4 h-4" aria-hidden="true" /></span>}
+                </div>
+            </div>
+            <ol className="mt-3 flex flex-wrap gap-2">
+                {siblings.map((s) => {
+                    const here = s.id === current;
+                    const review = REVIEW_STYLE[s.reviewStatus ?? "pending"];
+                    const flagged = s.autoStatus === "failed" || s.autoStatus === "warning";
+                    return (
+                        <li key={s.id}>
+                            <Link href={`/admin/reviews/${s.id}`} aria-current={here ? "page" : undefined}
+                                title={`${s.part}: ${review?.label ?? s.reviewStatus}${flagged ? `, automatic check ${s.autoStatus}` : ""}`}
+                                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${here ? "border-slate-900 bg-white font-semibold text-slate-900" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"}`}>
+                                <span className={`h-2 w-2 rounded-full ${s.reviewStatus === "approved" ? "bg-emerald-500" : s.reviewStatus === "rejected" || s.reviewStatus === "changes_requested" ? "bg-red-500" : "bg-slate-300"}`} aria-hidden="true" />
+                                {s.part}
+                                {flagged && <AlertTriangle className="w-3 h-3 text-amber-600" aria-label={`automatic check ${s.autoStatus}`} />}
+                            </Link>
+                        </li>
+                    );
+                })}
+            </ol>
+        </nav>
+    );
+}
+
 function when(iso: string | null) {
     return iso ? new Date(iso).toLocaleString() : "-";
 }
@@ -122,12 +169,20 @@ export default function ReviewDetailPage() {
         }
     }, [id]);
     useEffect(() => { load(); }, [load]);
+    // Moving to another problem of the ladder starts a fresh review form
+    useEffect(() => {
+        setDecision("approve"); setComment(""); setAcknowledged(false); setSaveError(""); setSaved("");
+    }, [id]);
 
-    if (loading && !data) return <div className="py-20 text-center text-slate-500"><Loader2 className="inline w-5 h-5 animate-spin mr-2" />Loading…</div>;
+    if (loading && (!data || data.problem.id !== id)) return <div className="py-20 text-center text-slate-500"><Loader2 className="inline w-5 h-5 animate-spin mr-2" />Loading…</div>;
     if (error) return <div className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>;
     if (!data) return null;
 
-    const { problem, solutions, verification: v, layers, reviews } = data;
+    const { problem, solutions, verification: v, layers, reviews, siblings } = data;
+    const nextInLadder = (() => {
+        const i = siblings.findIndex((s) => s.id === problem.id);
+        return i >= 0 ? siblings[i + 1] : undefined;
+    })();
     const autoFailed = v?.autoStatus === "failed";
     const notChecked = !v || v.autoStatus === "unverified";
     const stale = !!v?.stale;
@@ -198,9 +253,12 @@ export default function ReviewDetailPage() {
                     <Badge className={AUTO_STYLE[v?.autoStatus ?? "unverified"]?.className}>Automatic check: {AUTO_STYLE[v?.autoStatus ?? "unverified"]?.label}</Badge>
                     <Badge className={REVIEW_STYLE[v?.reviewStatus ?? "pending"]?.className}>{REVIEW_STYLE[v?.reviewStatus ?? "pending"]?.label}</Badge>
                     <span className="text-sm text-slate-600 tabular-nums">Approvals {v?.approvals ?? 0}/{v?.requiredApprovals ?? 1}</span>
-                    {problem.is_reviewed && <span className="text-xs text-emerald-700">Marked as approved for students</span>}
+                    {problem.visible === true && <span className="inline-flex items-center gap-1 text-xs text-emerald-700"><Eye className="w-3.5 h-3.5" aria-hidden="true" />Visible to students</span>}
+                    {problem.visible === false && <span className="inline-flex items-center gap-1 text-xs text-slate-600"><EyeOff className="w-3.5 h-3.5" aria-hidden="true" />Hidden from students</span>}
                 </div>
             </div>
+
+            {problem.ladder && <LadderNav ladder={problem.ladder} current={problem.id} siblings={siblings} />}
 
             {/* Warnings a reviewer must see */}
             {notChecked && (
@@ -365,7 +423,16 @@ export default function ReviewDetailPage() {
                 </div>
 
                 {saveError && <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{saveError}</div>}
-                {saved && <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{saved}</div>}
+                {saved && (
+                    <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+                        <span>{saved}</span>
+                        {nextInLadder && (
+                            <Link href={`/admin/reviews/${nextInLadder.id}`} className="inline-flex items-center gap-1 font-medium underline-offset-2 hover:underline">
+                                Next: {nextInLadder.part}<ArrowRight className="w-4 h-4" aria-hidden="true" />
+                            </Link>
+                        )}
+                    </div>
+                )}
 
                 <Button onClick={submit} disabled={!canSubmit}>
                     {saving && <Loader2 className="w-4 h-4 animate-spin mr-2" />}Save review

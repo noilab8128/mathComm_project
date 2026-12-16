@@ -30,6 +30,7 @@ interface ReviewRow {
 const FILTERS = [
     { key: "todo", label: "To review" },
     { key: "failed", label: "Auto check failed" },
+    { key: "warning", label: "Warning" },
     { key: "changes_requested", label: "Changes requested" },
     { key: "needs_recheck", label: "Re-check needed" },
     { key: "rejected", label: "Rejected" },
@@ -43,6 +44,7 @@ function matches(row: ReviewRow, key: FilterKey): boolean {
     switch (key) {
         case "todo": return row.reviewStatus === "pending" || row.reviewStatus === "needs_recheck";
         case "failed": return row.autoStatus === "failed";
+        case "warning": return row.autoStatus === "warning";
         case "unverified": return row.autoStatus === "unverified";
         case "all": return true;
         default: return row.reviewStatus === key;
@@ -236,7 +238,19 @@ export default function ReviewListPage() {
     const [rows, setRows] = useState<ReviewRow[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
-    const [filter, setFilter] = useState<FilterKey>("todo");
+    const [filter, setFilterState] = useState<FilterKey>("todo");
+    // The filter lives in the address (?filter=warning), so links from the overview open the right list and a
+    // reload keeps it.
+    useEffect(() => {
+        const f = new URLSearchParams(window.location.search).get("filter");
+        if (f && FILTERS.some((x) => x.key === f)) setFilterState(f as FilterKey);
+    }, []);
+    const setFilter = useCallback((f: FilterKey) => {
+        setFilterState(f);
+        const url = new URL(window.location.href);
+        if (f === "todo") url.searchParams.delete("filter"); else url.searchParams.set("filter", f);
+        window.history.replaceState(null, "", url.toString());
+    }, []);
     const [onlyMine, setOnlyMine] = useState(false);
     const [source, setSource] = useState("all");
     const [query, setQuery] = useState("");
@@ -345,6 +359,8 @@ export default function ReviewListPage() {
                 {FILTERS.map((f) => (
                     <button
                         key={f.key}
+                        type="button"
+                        aria-pressed={filter === f.key}
                         onClick={() => setFilter(f.key)}
                         className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${filter === f.key
                             ? "bg-slate-900 text-white border-slate-900"
