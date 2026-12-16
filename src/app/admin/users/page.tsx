@@ -24,7 +24,7 @@ interface UserDisplay {
     email: string;
     image: string;
     role: Role;
-    createdAt: string;
+    createdAt: string | null;
     level: number;
     xp: number;
     rp: number;
@@ -258,7 +258,7 @@ export default function UsersManagementPage() {
                                             </div>
                                         </TableCell>
                                         <TableCell className="text-slate-500 text-sm">
-                                            {new Date(user.createdAt).toLocaleDateString()}
+                                            {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : "—"}
                                         </TableCell>
                                         <TableCell className="text-right">
                                             <DropdownMenu>

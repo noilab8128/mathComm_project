@@ -19,7 +19,9 @@ import {
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
-    const { data: session } = useSession();
+    const { data: session, status } = useSession();
+    // Until the session is known, show placeholders instead of guessing the role (no reviewer menu flash for admins).
+    const sessionLoading = status === "loading";
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isDesktopCollapsed, setIsDesktopCollapsed] = useState(false);
 
@@ -36,7 +38,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { name: "Generation", href: "/admin/generation", icon: <Sparkles className="w-5 h-5" />, adminOnly: true },
         { name: "Notices", href: "/admin/notices", icon: <Megaphone className="w-5 h-5" />, adminOnly: true },
     ];
-    const navItems = allNavItems.filter(item => isAdmin || !item.adminOnly);
+    const navItems = sessionLoading ? [] : allNavItems.filter(item => isAdmin || !item.adminOnly);
+    const navPlaceholder = sessionLoading
+        ? Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-11 mx-1 rounded-lg bg-slate-800/60 animate-pulse" aria-hidden="true" />)
+        : null;
     const isActiveItem = (href: string) => href === "/admin" ? pathname === "/admin" : pathname === href || pathname.startsWith(href + "/");
 
     return (
@@ -64,7 +69,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     </button>
                 </div>
 
-                <nav className="flex-1 px-3 py-8 space-y-2 overflow-y-auto">
+                <nav className="flex-1 px-3 py-8 space-y-2 overflow-y-auto" aria-busy={sessionLoading}>
+                    {navPlaceholder}
                     {navItems.map((item) => {
                         const isActive = isActiveItem(item.href);
                         return (
@@ -170,13 +176,22 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 {/* Top Header Bar for Content Area */}
                 <header className="hidden md:flex h-16 bg-white border-b border-slate-200 items-center justify-between px-8 shadow-sm z-10">
                     <h1 className="text-xl font-bold tracking-tight text-slate-800 capitalize">
-                        {navItems.find(item => isActiveItem(item.href))?.name || "Dashboard"}
+                        {sessionLoading ? "" : navItems.find(item => isActiveItem(item.href))?.name || "Dashboard"}
                     </h1>
                     <DropdownMenu>
-                        <DropdownMenuTrigger className="flex items-center gap-4 hover:bg-slate-50 p-2 rounded-lg transition-colors outline-none cursor-pointer">
+                        <DropdownMenuTrigger className="flex items-center gap-4 hover:bg-slate-50 p-2 rounded-lg transition-colors outline-none focus-visible:ring-2 focus-visible:ring-slate-400 cursor-pointer">
                             <div className="flex flex-col items-end">
-                                <span className="text-sm font-semibold text-slate-900">{displayName}</span>
-                                <span className="text-xs text-slate-500">{roleLabel}{session?.user?.email ? ` · ${session.user.email}` : ""}</span>
+                                {sessionLoading ? (
+                                    <>
+                                        <span className="h-4 w-24 rounded bg-slate-100 animate-pulse" aria-hidden="true" />
+                                        <span className="mt-1 h-3 w-36 rounded bg-slate-100 animate-pulse" aria-hidden="true" />
+                                    </>
+                                ) : (
+                                    <>
+                                        <span className="text-sm font-semibold text-slate-900">{displayName}</span>
+                                        <span className="text-xs text-slate-500">{roleLabel}{session?.user?.email ? ` · ${session.user.email}` : ""}</span>
+                                    </>
+                                )}
                             </div>
                             <Avatar className="w-10 h-10 border-2 border-slate-200 shadow-sm">
                                 <AvatarImage src={session?.user?.image || ""} alt="Profile" />

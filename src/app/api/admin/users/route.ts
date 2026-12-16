@@ -27,11 +27,14 @@ export async function GET() {
             const stats = statsMap.get(u.id) || {};
             return {
                 id: u.id,
-                name: u.name || 'Unknown',
+                // Same fallback as the admin header: nickname, name, then the part of the email before @
+                name: u.nickname || u.name || (u.email ? String(u.email).split('@')[0] : 'Unknown'),
                 email: u.email || '',
                 image: u.image || '',
                 role: roleMap.get(u.id) || 'user',
-                createdAt: u.created_at || new Date().toISOString(),
+                // next_auth.users has no sign-up time; the stats row is created with the account. Unknown -> null ("—"),
+                // never today's date.
+                createdAt: u.created_at || stats.created_at || null,
                 level: stats.current_level || 1,
                 xp: stats.total_xp || 0,
                 rp: stats.ranking_points || 0,
