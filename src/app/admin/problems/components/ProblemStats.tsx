@@ -1,50 +1,33 @@
-/* eslint-disable */
-// @ts-nocheck
 import React from "react";
 import { Card } from "@/components/ui/card";
-import { Problem } from "../types";
 
 interface ProblemStatsProps {
-    problems: Problem[];
+    /** Counts over every problem that matches the filters (server), or null while loading */
+    stats: { total: number; easy: number; medium: number; hard: number } | null;
+    /** Whether a filter or search narrows the list */
+    filtered: boolean;
 }
 
-export function ProblemStats({ problems }: ProblemStatsProps) {
-    if (problems.length === 0) return null;
-
-    const stats = {
-        total: problems.length,
-        byDifficulty: {
-            easy: problems.filter(p => p.difficulty <= 3).length,
-            medium: problems.filter(p => p.difficulty >= 4 && p.difficulty <= 6).length,
-            hard: problems.filter(p => p.difficulty >= 7 && p.difficulty <= 9).length,
-            olympic: problems.filter(p => p.difficulty === 10).length,
-        },
-    };
+export function ProblemStats({ stats, filtered }: ProblemStatsProps) {
+    const scope = filtered ? "Matching the filters" : "All problems";
+    const cards = [
+        { title: "Total Problems", value: stats?.total, note: scope },
+        { title: "Easy (1-3)", value: stats?.easy, note: "Beginner level" },
+        { title: "Medium (4-6)", value: stats?.medium, note: "Intermediate level" },
+        { title: "Hard (7-10)", value: stats?.hard, note: "Advanced level" },
+    ];
 
     return (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-            <Card className="p-6 bg-white rounded-lg shadow-sm border border-slate-200">
-                <div className="text-sm text-slate-500 font-medium">Total Problems</div>
-                <div className="text-3xl font-bold text-slate-800 mt-2">{stats.total}</div>
-                <div className="text-xs text-slate-700 mt-1">All problems</div>
-            </Card>
-            <Card className="p-6 bg-white rounded-lg shadow-sm border border-slate-200">
-                <div className="text-sm text-slate-500 font-medium">Easy (1-3)</div>
-                <div className="text-3xl font-bold text-slate-800 mt-2">{stats.byDifficulty.easy}</div>
-                <div className="text-xs text-slate-500 mt-1">Beginner level</div>
-            </Card>
-            <Card className="p-6 bg-white rounded-lg shadow-sm border border-slate-200">
-                <div className="text-sm text-slate-500 font-medium">Medium (4-6)</div>
-                <div className="text-3xl font-bold text-slate-800 mt-2">{stats.byDifficulty.medium}</div>
-                <div className="text-xs text-slate-500 mt-1">Intermediate level</div>
-            </Card>
-            <Card className="p-6 bg-white rounded-lg shadow-sm border border-slate-200">
-                <div className="text-sm text-slate-500 font-medium">Hard (7-10)</div>
-                <div className="text-3xl font-bold text-slate-800 mt-2">
-                    {stats.byDifficulty.hard + stats.byDifficulty.olympic}
-                </div>
-                <div className="text-xs text-slate-500 mt-1">Advanced level</div>
-            </Card>
+            {cards.map((c) => (
+                <Card key={c.title} className="p-6 bg-white rounded-lg shadow-sm border border-slate-200">
+                    <div className="text-sm text-slate-500 font-medium">{c.title}</div>
+                    <div className="text-3xl font-bold text-slate-800 mt-2 tabular-nums">
+                        {c.value === undefined ? <span className="inline-block h-8 w-16 rounded bg-slate-100 animate-pulse" aria-label="Loading" /> : c.value.toLocaleString()}
+                    </div>
+                    <div className="text-xs text-slate-500 mt-1">{c.note}</div>
+                </Card>
+            ))}
         </div>
     );
 }

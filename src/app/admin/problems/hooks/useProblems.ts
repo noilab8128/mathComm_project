@@ -1,6 +1,6 @@
 /* eslint-disable */
 // @ts-nocheck
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { problemsAPI, problemHierarchiesAPI, getDifficultyLabel } from "@/lib/supabase";
 import { exportFilteredProblemsToCSV } from "@/lib/csvExport";
 import { Problem } from "../types";
@@ -12,6 +12,8 @@ export function useProblems() {
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(20);
     const [totalCount, setTotalCount] = useState(0);
+    // Counts over every problem matching the filters (GET /api/admin/problems -> stats), not only this page
+    const [stats, setStats] = useState<{ total: number; easy: number; medium: number; hard: number } | null>(null);
 
     // Filtering and sorting states
     const [filterCategory, setFilterCategory] = useState<string>("all");
@@ -89,6 +91,7 @@ export function useProblems() {
             const { problems: roots, children, hierarchies, count, sources, hiddenIds } = body;
 
             setTotalCount(count);
+            setStats(body.stats ?? null);
             const hierarchyMap = new Map(hierarchies?.map((h: any) => [h.child_problem_id, h]));
             const hidden = new Set<string>(hiddenIds || []);
 
@@ -156,6 +159,22 @@ export function useProblems() {
             setIsLoadingFromDb(false);
         }
     }, [currentPage, pageSize, filterCategory, filterDifficulty, filterStatus, searchQuery, sortBy, showToast]);
+
+    // A new filter, search or page size starts again at page 1 (otherwise page 7 of a 2-page result is empty)
+    const filterKey = `${filterCategory}|${filterDifficulty}|${filterStatus}|${searchQuery}|${sortBy}`;
+    const lastFilterKey = useRef(filterKey);
+    useEffect(() => {
+        if (lastFilterKey.current !== filterKey) {
+            lastFilterKey.current = filterKey;
+            setCurrentPage(1);
+        }
+    }, [filterKey]);
+
+    // After deletions the last page can disappear: go to the new last page
+    useEffect(() => {
+        const last = Math.max(1, Math.ceil(totalCount / pageSize));
+        if (!isLoadingFromDb && totalCount > 0 && currentPage > last) setCurrentPage(last);
+    }, [totalCount, pageSize, currentPage, isLoadingFromDb]);
 
     // Reload when filters or page change
     useEffect(() => {
@@ -302,8 +321,10 @@ export function useProblems() {
         currentPage,
         setCurrentPage,
         pageSize,
-        setPageSize,
+        // A new page size starts at page 1 (set together, so the last-page correction below does not interfere)
+        setPageSize: (size: number) => { setCurrentPage(1); setPageSize(size); },
         totalCount,
+        stats,
         filterCategory,
         setFilterCategory,
         filterDifficulty,

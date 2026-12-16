@@ -73,13 +73,36 @@ async function hiddenFromPublic(ids: string[]): Promise<string[] | null> {
  * One page of problems for the editor, plus what the list needs around it: the children of those problems, all
  * hierarchy links, the known sources and which of the loaded problems are hidden from students.
  */
-export async function listProblems(q: ProblemListQuery) {
-    let query = supabaseAdmin.from("problems").select("*, solutions(*)", { count: "exact" });
-    if (q.difficulty) query = query.in("difficulty", q.difficulty);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function withFilters(query: any, q: ProblemListQuery, difficulty = q.difficulty) {
+    if (difficulty) query = query.in("difficulty", difficulty);
     if (q.category) query = query.ilike("category_path", `%${q.category}%`);
     if (q.isGenerated !== undefined) query = query.eq("is_generated", q.isGenerated);
     if (q.isReviewed !== undefined) query = query.eq("is_reviewed", q.isReviewed);
     if (q.search) query = query.or(`title.ilike.%${q.search}%,content.ilike.%${q.search}%`);
+    return query;
+}
+
+const BANDS = { easy: [1, 2, 3], medium: [4, 5, 6], hard: [7, 8, 9, 10] } as const;
+
+/**
+ * Counts for the stat cards over every problem that matches the filters (not only the loaded page): total and by
+ * difficulty band. Before 2026-12-16 the cards counted the rows on the current page, so they changed per page.
+ */
+async function listStats(q: ProblemListQuery) {
+    const head = (difficulty?: readonly number[]) => {
+        // A band outside the difficulty filter has no matches
+        const d = difficulty ? difficulty.filter((n) => !q.difficulty || q.difficulty.includes(n)) : q.difficulty;
+        if (difficulty && d && d.length === 0) return Promise.resolve(0);
+        return withFilters(supabaseAdmin.from("problems").select("id", { count: "exact", head: true }), q, d ? [...d] : undefined)
+            .then(({ count, error }: { count: number | null; error: unknown }) => { if (error) throw error; return count ?? 0; });
+    };
+    const [easy, medium, hard] = await Promise.all([head(BANDS.easy), head(BANDS.medium), head(BANDS.hard)]);
+    return { easy, medium, hard };
+}
+
+export async function listProblems(q: ProblemListQuery) {
+    let query = withFilters(supabaseAdmin.from("problems").select("*, solutions(*)", { count: "exact" }), q);
 
     if (q.sortBy === "difficulty_asc") query = query.order("difficulty", { ascending: true });
     else if (q.sortBy === "difficulty_desc") query = query.order("difficulty", { ascending: false });
@@ -90,7 +113,7 @@ export async function listProblems(q: ProblemListQuery) {
     if (error) throw error;
     const rows = (problems || []) as Row[];
 
-    const [childRes, hierarchyRes, sourceRes] = await Promise.all([
+    const [childRes, hierarchyRes, sourceRes, stats] = await Promise.all([
         rows.length > 0
             ? supabaseAdmin.from("problem_hierarchies")
                 .select("child_problem:problems!child_problem_id(*, solutions(*))")
@@ -98,6 +121,7 @@ export async function listProblems(q: ProblemListQuery) {
             : Promise.resolve({ data: [], error: null }),
         supabaseAdmin.from("problem_hierarchies").select("*"),
         supabaseAdmin.from("problems").select("source").not("source", "is", null).not("source", "eq", ""),
+        listStats(q),
     ]);
     if (childRes.error) throw childRes.error;
     if (hierarchyRes.error) throw hierarchyRes.error;
@@ -115,6 +139,7 @@ export async function listProblems(q: ProblemListQuery) {
         children,
         hierarchies: hierarchyRes.data || [],
         count: count || 0,
+        stats: { total: count || 0, ...stats },
         sources,
         hiddenIds: await hiddenFromPublic(loadedIds),
     };

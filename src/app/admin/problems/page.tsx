@@ -25,7 +25,9 @@ export default function ProblemManagementPage() {
     currentPage,
     setCurrentPage,
     pageSize,
+    setPageSize,
     totalCount,
+    stats,
     totalPages,
     filterCategory,
     setFilterCategory,
@@ -967,7 +969,10 @@ export default function ProblemManagementPage() {
       />
 
       {/* Stats */}
-      <ProblemStats problems={problems} />
+      <ProblemStats
+        stats={stats}
+        filtered={filterCategory !== "all" || filterDifficulty !== "all" || filterStatus !== "all" || !!searchQuery}
+      />
 
       {/* Filters & List */}
       <div className="space-y-4">
@@ -1008,6 +1013,7 @@ export default function ProblemManagementPage() {
           onDeleteProblem={handleDeleteProblem}
           onToggleExpanded={handleToggleExpanded}
           onPageChange={setCurrentPage}
+          onPageSizeChange={setPageSize}
           onDragStart={handleDragStart}
           onDragEnd={() => {
             setDraggedProblemId(null);
