@@ -1,0 +1,98 @@
+import { NextResponse } from 'next/server';
+import { requireAdmin } from '@/lib/auth';
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import { apiErrorMessage } from '@/lib/verification';
+import { visibleCount } from '@/lib/visibility';
+import { CHECK_WORKFLOWS, githubSettings, latestRun, workflowState } from '@/lib/githubActions';
+
+// GET /api/admin/overview -> the admin home page: where every problem is in the pipeline (generated → hidden → checked
+// → reviewed → visible), what needs attention, and whether the nightly jobs run. Admins only. Counts only, no answers.
+
+const REVIEW_STATUSES = ['pending', 'needs_recheck', 'changes_requested', 'rejected', 'approved'] as const;
+const AUTO_STATUSES = ['passed', 'warning', 'failed', 'unverified'] as const;
+const LADDER_STATUSES = ['draft', 'uploaded', 'failed_checks', 'failed_upload'] as const;
+const GENERATION = { file: 'generate-problems.yml', name: 'Problem generation' };
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** The generation tables (supabase/sql/problem_generation.sql) may not exist yet. */
+function isMissingTable(error: { code?: string } | null) {
+    return !!error && (error.code === '42P01' || error.code === 'PGRST205' || error.code === '42703');
+}
+
+async function count(table: string, filter: (q: any) => any = (q) => q, schema = 'public') { // eslint-disable-line @typescript-eslint/no-explicit-any
+    const base = schema === 'public' ? supabaseAdmin.from(table) : supabaseAdmin.schema(schema).from(table);
+    const { count: n, error } = await filter(base.select('*', { count: 'exact', head: true }));
+    if (error) throw error;
+    return n ?? 0;
+}
+
+async function workflow(cfg: { token: string; repo: string } | null, file: string) {
+    if (!cfg) return { state: 'not_configured', run: null };
+    try {
+        const [state, run] = await Promise.all([
+            workflowState(cfg.token, cfg.repo, file),
+            latestRun(cfg.token, cfg.repo, file).catch(() => null),
+        ]);
+        return { state, run };
+    } catch {
+        // 404 until the workflow file is on the default branch (problem generation is on develop only for now)
+        return { state: 'not_available', run: null };
+    }
+}
+
+export async function GET() {
+    if (!(await requireAdmin())) return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+
+    try {
+        const since = new Date(Date.now() - WEEK_MS).toISOString();
+        const cfg = githubSettings();
+
+        const [users, problems, visible, statusRows, review, auto, newThisWeek, approvalsThisWeek, notices, jobs] = await Promise.all([
+            count('users', (q) => q, 'next_auth'),
+            count('problems'),
+            visibleCount(),
+            count('problem_verification_status'),
+            Promise.all(REVIEW_STATUSES.map(async (s) => [s, await count('problem_verification_status', (q) => q.eq('review_status', s))] as const)),
+            Promise.all(AUTO_STATUSES.map(async (s) => [s, await count('problem_verification_status', (q) => q.eq('auto_status', s))] as const)),
+            count('problems', (q) => q.gte('created_at', since)),
+            count('problem_reviews', (q) => q.eq('decision', 'approve').gte('created_at', since)),
+            count('notices', (q) => q.eq('is_published', true)),
+            Promise.all([
+                workflow(cfg, CHECK_WORKFLOWS.regular.file).then((w) => ({ key: 'regular', name: CHECK_WORKFLOWS.regular.name, schedule: CHECK_WORKFLOWS.regular.schedule, href: '/admin/reviews/history', ...w })),
+                workflow(cfg, CHECK_WORKFLOWS.ai.file).then((w) => ({ key: 'ai', name: CHECK_WORKFLOWS.ai.name, schedule: CHECK_WORKFLOWS.ai.schedule, href: '/admin/reviews/history', ...w })),
+                workflow(cfg, GENERATION.file).then((w) => ({ key: 'generation', name: GENERATION.name, schedule: '1st and 15th of each month, 09:00 KST', href: '/admin/generation', ...w })),
+            ]),
+        ]);
+
+        // Generated ladders (automatic problem generation). Missing tables -> null.
+        let generation: { ladders: Record<string, number>; lastRun: { status: string; startedAt: string; dryRun: boolean } | null } | null = null;
+        const probe = await supabaseAdmin.from('generated_ladders').select('id', { count: 'exact', head: true });
+        if (!isMissingTable(probe.error)) {
+            if (probe.error) throw probe.error;
+            const [ladders, lastRun] = await Promise.all([
+                Promise.all(LADDER_STATUSES.map(async (s) => [s, await count('generated_ladders', (q) => q.eq('status', s))] as const)),
+                supabaseAdmin.from('generation_runs').select('status, started_at, dry_run').order('started_at', { ascending: false }).limit(1),
+            ]);
+            if (lastRun.error) throw lastRun.error;
+            const r = lastRun.data?.[0];
+            generation = {
+                ladders: Object.fromEntries(ladders),
+                lastRun: r ? { status: r.status, startedAt: r.started_at, dryRun: r.dry_run } : null,
+            };
+        }
+
+        return NextResponse.json({
+            users,
+            notices,
+            problems: { total: problems, visible, hidden: visible === null ? null : problems - visible, notChecked: Math.max(0, problems - statusRows) },
+            review: Object.fromEntries(review),
+            auto: Object.fromEntries(auto),
+            week: { newProblems: newThisWeek, approvals: approvalsThisWeek },
+            generation,
+            jobs,
+        });
+    } catch (e) {
+        console.error('Admin overview failed:', e);
+        return NextResponse.json({ error: apiErrorMessage(e, 'Failed to load the overview') }, { status: 500 });
+    }
+}
