@@ -23,14 +23,20 @@ export async function visibleIds(ids: string[]): Promise<Set<string> | null> {
     return new Set((data || []).map((r: { id: string }) => r.id));
 }
 
-/** How many problems students can see, or null if that could not be checked. */
-export async function visibleCount(): Promise<number | null> {
+
+/** Every problem id students can see (read a page at a time), or null if that could not be checked. */
+export async function allVisibleIds(): Promise<Set<string> | null> {
     const anon = publicClient();
     if (!anon) return null;
-    const { count, error } = await anon.from("problems").select("id", { count: "exact", head: true });
-    if (error) {
-        console.error("Visibility count failed:", error.message);
-        return null;
+    const out = new Set<string>();
+    const PAGE = 1000;
+    for (let from = 0; ; from += PAGE) {
+        const { data, error } = await anon.from("problems").select("id").order("id").range(from, from + PAGE - 1);
+        if (error) {
+            console.error("Visibility list failed:", error.message);
+            return null;
+        }
+        for (const r of data || []) out.add((r as { id: string }).id);
+        if (!data || data.length < PAGE) return out;
     }
-    return count ?? 0;
 }

@@ -25,12 +25,14 @@ interface ReviewRow {
     approvals: number;
     requiredApprovals: number;
     myDecision: string | null;
+    visible: boolean | null; // students can see it (null: could not be checked)
 }
 
 const FILTERS = [
     { key: "todo", label: "To review" },
     { key: "failed", label: "Auto check failed" },
     { key: "warning", label: "Warning" },
+    { key: "hidden", label: "Hidden from students" },
     { key: "changes_requested", label: "Changes requested" },
     { key: "needs_recheck", label: "Re-check needed" },
     { key: "rejected", label: "Rejected" },
@@ -45,6 +47,7 @@ function matches(row: ReviewRow, key: FilterKey): boolean {
         case "todo": return row.reviewStatus === "pending" || row.reviewStatus === "needs_recheck";
         case "failed": return row.autoStatus === "failed";
         case "warning": return row.autoStatus === "warning";
+        case "hidden": return row.visible === false;
         case "unverified": return row.autoStatus === "unverified";
         case "all": return true;
         default: return row.reviewStatus === key;
@@ -229,9 +232,12 @@ function Automation() {
 
 interface BulkOutcome { id: string; title: string | null; outcome: "approved" | "skipped" | "error"; reason?: string }
 
+// Most urgent first: problems students cannot see yet (new ones wait for a reviewer), then by check result
+// (failed, warning, not checked, passed), then ladder by ladder.
 function sortKey(row: ReviewRow) {
+    const hidden = row.visible === false ? 0 : 1;
     const auto = { failed: 0, warning: 1, unverified: 2, passed: 3 }[row.autoStatus] ?? 4;
-    return `${auto}-${row.ladder ?? "~"}-${row.part === "Challenge" ? "~" : row.part ?? ""}-${row.title}`;
+    return `${hidden}-${auto}-${row.ladder ?? "~"}-${row.part === "Challenge" ? "~" : row.part ?? ""}-${row.title}`;
 }
 
 export default function ReviewListPage() {
@@ -490,7 +496,10 @@ export default function ReviewListPage() {
                                 </TableCell>
                                 <TableCell className="max-w-md">
                                     <Link href={`/admin/reviews/${r.id}`} className="font-medium text-slate-900 hover:underline">{r.title}</Link>
-                                    <div className="text-xs text-slate-500 mt-0.5">{r.source || "No source"}{r.isReviewed ? " · visible to students as approved" : ""}</div>
+                                    {r.visible === false && (
+                                        <Badge variant="secondary" className="ml-2 text-xs bg-slate-200 text-slate-700" title="Students cannot see this problem until it is approved.">Hidden</Badge>
+                                    )}
+                                    <div className="text-xs text-slate-500 mt-0.5">{r.source || "No source"}{r.visible ? " · visible to students" : ""}</div>
                                 </TableCell>
                                 <TableCell className="text-sm text-slate-600 whitespace-nowrap">{r.label || "-"}</TableCell>
                                 <TableCell>

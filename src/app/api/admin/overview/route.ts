@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { apiErrorMessage } from '@/lib/verification';
-import { visibleCount } from '@/lib/visibility';
+import { allVisibleIds } from '@/lib/visibility';
 import { CHECK_WORKFLOWS, githubSettings, latestRun, workflowState } from '@/lib/githubActions';
 
 // GET /api/admin/overview -> the admin home page: where every problem is in the pipeline (generated → hidden → checked
@@ -47,10 +47,10 @@ export async function GET() {
         const since = new Date(Date.now() - WEEK_MS).toISOString();
         const cfg = githubSettings();
 
-        const [users, problems, visible, statusRows, review, auto, newThisWeek, approvalsThisWeek, notices, jobs] = await Promise.all([
+        const [users, problems, visibleSet, statusRows, review, auto, newThisWeek, approvalsThisWeek, notices, jobs, waitingRes] = await Promise.all([
             count('users', (q) => q, 'next_auth'),
             count('problems'),
-            visibleCount(),
+            allVisibleIds(),
             count('problem_verification_status'),
             Promise.all(REVIEW_STATUSES.map(async (s) => [s, await count('problem_verification_status', (q) => q.eq('review_status', s))] as const)),
             Promise.all(AUTO_STATUSES.map(async (s) => [s, await count('problem_verification_status', (q) => q.eq('auto_status', s))] as const)),
@@ -62,7 +62,12 @@ export async function GET() {
                 workflow(cfg, CHECK_WORKFLOWS.ai.file).then((w) => ({ key: 'ai', name: CHECK_WORKFLOWS.ai.name, schedule: CHECK_WORKFLOWS.ai.schedule, href: '/admin/reviews/history', ...w })),
                 workflow(cfg, GENERATION.file).then((w) => ({ key: 'generation', name: GENERATION.name, schedule: '1st and 15th of each month, 09:00 KST', href: '/admin/generation', ...w })),
             ]),
+            // Problems waiting for review, to split them into hidden (new: students wait for these) and visible
+            supabaseAdmin.from('problem_verification_status').select('problem_id').in('review_status', ['pending', 'needs_recheck']).limit(10000),
         ]);
+        if (waitingRes.error) throw waitingRes.error;
+        const visible = visibleSet ? visibleSet.size : null;
+        const waitingHidden = visibleSet ? (waitingRes.data || []).filter((r) => !visibleSet.has(r.problem_id)).length : null;
 
         // Generated ladders (automatic problem generation). Missing tables -> null.
         let generation: { ladders: Record<string, number>; lastRun: { status: string; startedAt: string; dryRun: boolean } | null } | null = null;
@@ -85,7 +90,7 @@ export async function GET() {
             users,
             notices,
             problems: { total: problems, visible, hidden: visible === null ? null : problems - visible, notChecked: Math.max(0, problems - statusRows) },
-            review: Object.fromEntries(review),
+            review: { ...Object.fromEntries(review), waitingHidden },
             auto: Object.fromEntries(auto),
             week: { newProblems: newThisWeek, approvals: approvalsThisWeek },
             generation,

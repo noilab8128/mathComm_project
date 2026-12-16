@@ -19,7 +19,7 @@ interface Overview {
     users: number;
     notices: number;
     problems: { total: number; visible: number | null; hidden: number | null; notChecked: number };
-    review: Record<"pending" | "needs_recheck" | "changes_requested" | "rejected" | "approved", number>;
+    review: Record<"pending" | "needs_recheck" | "changes_requested" | "rejected" | "approved", number> & { waitingHidden: number | null };
     auto: Record<"passed" | "warning" | "failed" | "unverified", number>;
     week: { newProblems: number; approvals: number };
     generation: { ladders: Record<"draft" | "uploaded" | "failed_checks" | "failed_upload", number>; lastRun: { status: string; startedAt: string; dryRun: boolean } | null } | null;
@@ -97,7 +97,13 @@ function TodoCard({ data }: { data: Overview }) {
     const items = [
         { n: data.auto.failed, label: "problems failed the automatic check", href: reviewsLink("failed"), tone: "red" },
         { n: data.auto.warning, label: "problems have a warning (automatic or AI check)", href: reviewsLink("warning"), tone: "amber" },
-        { n: data.review.pending + data.review.needs_recheck, label: "problems wait for review", href: reviewsLink("todo"), tone: "slate" },
+        // New problems stay hidden until approved: these are the ones students are waiting for
+        { n: data.review.waitingHidden ?? 0, label: "new problems are hidden and wait for review", href: reviewsLink("hidden"), tone: "amber" },
+        {
+            n: data.review.pending + data.review.needs_recheck - (data.review.waitingHidden ?? 0),
+            label: data.review.waitingHidden === null ? "problems wait for review" : "visible problems are not reviewed yet (existing ladders, not urgent)",
+            href: reviewsLink("todo"), tone: "slate",
+        },
         { n: data.review.changes_requested, label: "problems have changes requested", href: reviewsLink("changes_requested"), tone: "slate" },
         { n: data.problems.notChecked + data.auto.unverified, label: "problems are not checked yet (next nightly run)", href: reviewsLink("unverified"), tone: "slate" },
         { n: g?.draft ?? 0, label: "generated ladders are test-run drafts (read, then upload or leave)", href: "/admin/generation", tone: "slate" },

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireReviewer } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { apiErrorMessage, contentHash, contestLabel, ladderPart, type HashSolution } from '@/lib/verification';
+import { allVisibleIds } from '@/lib/visibility';
 
 // GET /api/admin/reviews -> every problem with its verification and review state (admins and reviewers).
 // Reads with the service key; problem_verification_status and problem_reviews have no public access.
@@ -12,7 +13,7 @@ export async function GET() {
     }
 
     try {
-        const [problemsRes, solutionsRes, statusRes, myReviewsRes] = await Promise.all([
+        const [problemsRes, solutionsRes, statusRes, myReviewsRes, visible] = await Promise.all([
             supabaseAdmin.from('problems')
                 .select('id, title, content, difficulty, level, tags, source, is_reviewed, created_at, updated_at'),
             supabaseAdmin.from('solutions').select('problem_id, content, sequence_order'),
@@ -20,6 +21,7 @@ export async function GET() {
             supabaseAdmin.from('problem_reviews')
                 .select('problem_id, content_hash, decision, created_at')
                 .eq('reviewer_id', who.userId),
+            allVisibleIds(),
         ]);
         for (const res of [problemsRes, solutionsRes, statusRes, myReviewsRes]) {
             if (res.error) throw res.error;
@@ -55,6 +57,8 @@ export async function GET() {
                 difficulty: p.difficulty,
                 isReviewed: p.is_reviewed,
                 createdAt: p.created_at,
+                // Whether students can see it (asked with the public key); null if that could not be checked
+                visible: visible ? visible.has(p.id) : null,
                 // Automatic checks (scripts/verify/report.py --save)
                 autoStatus: st?.auto_status ?? 'unverified',
                 autoSummary: st?.auto_summary ?? {},
