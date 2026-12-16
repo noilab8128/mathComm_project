@@ -9,6 +9,11 @@ Problem verification, stage 7: AI checks with the OpenAI API (plan: Archive/docs
 Results are warnings only (they never hide a problem): a different answer marks the problem "warning" on
 /admin/reviews, where the details (the AI answer, its method, the readings) are shown. AI can be wrong.
 
+Second opinion: when the answer differs from the stored one, the problem is solved once more, from scratch, by
+--second-model (default gpt-6.2-astra). If that agrees with the stored answer, the first answer is treated as the
+model's slip and only noted (info); if it differs too, the warning stays, with both answers. This costs extra only
+for the few problems that differ, and removes most false alarms.
+
 Which problems: by default those whose current content has no L2 result yet (new or changed), newest first, up to
 --limit. --sample N picks N problems with a number answer spread over all ladders (for the pilot); --ids picks
 exact problems; --recheck checks them again even if they already have a result (e.g. to compare models).
@@ -150,6 +155,7 @@ class Checker:
         self.model, self.effort, self.max_output = model, effort, max_output
         self.structured = True  # Structured outputs together with Code Interpreter; turned off if the API refuses
         self.tokens_in = self.tokens_out = 0
+        self.usage = {}  # model -> [input tokens, output tokens] (the second opinion may use another model)
         # One Code Interpreter container for the whole run instead of a new one per problem (each container is
         # billed per session). It expires after 20 idle minutes; a new one is made if that happens.
         self.container_id = None
@@ -189,9 +195,9 @@ class Checker:
                 raise
         raise RuntimeError("could not get a reply after retries")
 
-    def ask(self, problem_text):
+    def ask(self, problem_text, model=None):
         kwargs = dict(
-            model=self.model,
+            model=model or self.model,
             instructions=INSTRUCTIONS,
             input=problem_text,
             reasoning={"effort": self.effort},
@@ -202,6 +208,10 @@ class Checker:
         resp = self._create(kwargs)
         usage = getattr(resp, "usage", None)
         if usage:
+            m = model or self.model
+            self.usage.setdefault(m, [0, 0])
+            self.usage[m][0] += usage.input_tokens or 0
+            self.usage[m][1] += usage.output_tokens or 0
             self.tokens_in += usage.input_tokens or 0
             self.tokens_out += usage.output_tokens or 0
         if resp.status == "incomplete":
@@ -209,8 +219,11 @@ class Checker:
         return parse_json(resp.output_text or "")
 
     def cost(self):
-        price_in, price_out = PRICES.get(self.model, (8.00, 40.00))  # unknown model: assume the dearest
-        return (self.tokens_in * price_in + self.tokens_out * price_out) / 1e6 + self.containers * CONTAINER_USD
+        total = 0.0
+        for m, (t_in, t_out) in self.usage.items():
+            price_in, price_out = PRICES.get(m, (8.00, 40.00))  # unknown model: assume the dearest
+            total += (t_in * price_in + t_out * price_out) / 1e6
+        return total + self.containers * CONTAINER_USD
 
 
 # ---- judging -------------------------------------------------------------------------------------------------------
@@ -240,6 +253,24 @@ def judge(ai, db_value, model):
     return l2, l4
 
 
+def second_opinion(l2, ai, ai2, db_value, model, model2):
+    """Replace the first L2 verdict after a second solve. ai2 None: the second solve failed (keep the warning)."""
+    first = f"{model} got {ai.get('answer')} ({ai.get('confidence', '?')})"
+    if ai2 is None:
+        return l2
+    value2 = parse_number(str(ai2.get("answer", "")))
+    second = f"{model2} got {ai2.get('answer')} ({ai2.get('confidence', '?')})"
+    rest = [i for i in l2 if i["rule"] != "AI_ANSWER_DIFF"]
+    if value2 is not None and value2 == db_value:
+        return rest + [{"rule": "AI_DIFF_RESOLVED", "severity": "info",
+                        "message": f"First solve differed ({first}); a second solve agreed with the stored answer "
+                                   f"{db_value} ({second}). Method: {ai2.get('method', '')}"}]
+    same = value2 is not None and value2 == parse_number(str(ai.get("answer", "")))
+    return rest + [{"rule": "AI_ANSWER_DIFF", "severity": "warn",
+                    "message": f"{'Both solves' if same else 'Two solves'} differ from the stored answer {db_value}: "
+                               f"{first}; {second}. Methods: {ai.get('method', '')} | {ai2.get('method', '')}"}]
+
+
 def layer(issues):
     return "warn" if any(i["severity"] == "warn" for i in issues) else "pass"
 
@@ -251,6 +282,8 @@ def main():
     ap.add_argument("--effort", default="high", help="reasoning effort (low, medium, high, xhigh)")
     ap.add_argument("--max-output", type=int, default=32000, help="max output tokens per problem (reasoning included)")
     ap.add_argument("--limit", type=int, default=30, help="at most this many problems per run")
+    ap.add_argument("--second-model", default=os.environ.get("AI_CHECK_SECOND_MODEL") or "gpt-6.2-astra",
+                    help='model for a second solve when the answer differs ("none" to skip)')
     ap.add_argument("--max-cost", type=float, default=3.0, help="stop when the estimated cost of this run passes this (USD)")
     ap.add_argument("--sample", type=int, help="pilot: N problems with a number answer, spread over all ladders")
     ap.add_argument("--ids", help="comma-separated problem ids")
@@ -277,7 +310,7 @@ def main():
     writer = Writer(url, key) if args.save else None
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d_%H%M%SZ")
     run_id = f"ai {stamp}" + (f" gh-{os.environ['GITHUB_RUN_ID']}" if os.environ.get("GITHUB_RUN_ID") else "")
-    counts = {"agree": 0, "differ": 0, "no_db_number": 0, "not_number": 0, "ambiguous": 0, "error": 0}
+    counts = {"agree": 0, "differ": 0, "resolved": 0, "no_db_number": 0, "not_number": 0, "ambiguous": 0, "error": 0}
     results, started = [], time.time()
 
     for n, t in enumerate(targets, 1):
@@ -292,15 +325,27 @@ def main():
             results.append({"id": p["id"], "title": p.get("title"), "error": f"{type(e).__name__}: {e}"[:300]})
             continue
         l2, l4 = judge(ai, t["db_value"], args.model)
+        ai2 = None
+        if any(i["rule"] == "AI_ANSWER_DIFF" for i in l2) and args.second_model.lower() != "none" \
+                and checker.cost() <= args.max_cost:
+            try:
+                ai2 = checker.ask(p.get("content") or "", model=args.second_model)
+            except Exception as e:  # keep the first verdict
+                print(f"Second solve failed ({type(e).__name__}); the warning stays.")
+            l2 = second_opinion(l2, ai, ai2, t["db_value"], args.model, args.second_model)
         rules = {i["rule"] for i in l2}
-        counts["differ" if "AI_ANSWER_DIFF" in rules else "no_db_number" if "AI_NO_DB_NUMBER" in rules
+        counts["differ" if "AI_ANSWER_DIFF" in rules else "resolved" if "AI_DIFF_RESOLVED" in rules
+               else "no_db_number" if "AI_NO_DB_NUMBER" in rules
                else "not_number" if "AI_ANSWER_NOT_NUMBER" in rules else "agree"] += 1
         counts["ambiguous"] += any(i["severity"] == "warn" for i in l4)
         results.append({"id": p["id"], "title": p.get("title"), "db_answer": str(t["db_value"]), "ai": ai,
-                        "L2": l2, "L4": l4})
+                        "ai_second": ai2, "L2": l2, "L4": l4})
 
         if writer:
             ai_details = {k: ai.get(k) for k in ("answer", "confidence", "method", "alternative_readings")}
+            if ai2 is not None:
+                ai_details["second"] = {"model": args.second_model,
+                                        **{k: ai2.get(k) for k in ("answer", "confidence", "method")}}
             writer.insert("problem_verifications", [
                 {"problem_id": p["id"], "content_hash": t["hash"], "layer": "L2", "status": layer(l2),
                  "details": {"issues": l2, "ai": ai_details}, "model": args.model, "run_id": run_id},
@@ -325,6 +370,7 @@ def main():
 
     checked = len(results) - counts["error"]
     print(f"\nChecked {checked}: agree {counts['agree']}, differ {counts['differ']}, "
+          f"differed first but a second solve agreed {counts['resolved']}, "
           f"no stored number {counts['no_db_number']}, AI gave no number {counts['not_number']}; "
           f"ambiguous (likely) {counts['ambiguous']}; errors {counts['error']}")
     print(f"Structured output: {'yes' if checker.structured else 'no (JSON from text)'}")
