@@ -42,4 +42,6 @@ export type GeneratedLadderRow = {
     created_at: string;
     errors: string[] | null;
     warnings: string[] | null;
+    /** Review progress of an uploaded ladder (GET /api/admin/generation); null for drafts and failures. */
+    review?: { problems: number; approved: number; waiting: number; flagged: number; visible: number } | null;
 };

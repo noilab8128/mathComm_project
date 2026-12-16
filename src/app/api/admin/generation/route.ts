@@ -5,6 +5,8 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { apiErrorMessage } from '@/lib/verification';
 import { github, githubSettings, latestRun, setWorkflowEnabled, workflowState } from '@/lib/githubActions';
 import { GENERATION_REF, GENERATION_WORKFLOW } from '@/lib/generation';
+import { ladderMembers } from '@/lib/ladderReview';
+import { ladderPart } from '@/lib/verification';
 
 // GET  /api/admin/generation -> state of the problem generation: the workflow switch, recent runs, generated
 //                               ladders, and counts of Drive papers and idea cards
@@ -30,6 +32,28 @@ async function count(table: string, filter: (q: any) => any = (q) => q) { // esl
     return n ?? 0;
 }
 
+/** Review progress of uploaded ladders, keyed by their root (Challenge) problem: how many of its problems are
+ *  approved, wait for review, have a check warning or failure, and are visible to students. */
+async function reviewProgress(rootIds: string[]) {
+    const out = new Map<string, { problems: number; approved: number; waiting: number; flagged: number; visible: number }>();
+    if (!rootIds.length) return out;
+    const { data, error } = await supabaseAdmin.from('problems').select('id, title').in('id', rootIds);
+    if (error) throw error;
+    const ladderOf = new Map((data || []).map((p) => [p.id as string, ladderPart(p.title).ladder]));
+    const members = await ladderMembers([...ladderOf.values()].filter(Boolean) as string[]);
+    for (const [root, ladder] of ladderOf) {
+        const list = ladder ? members.get(ladder) ?? [] : [];
+        out.set(root, {
+            problems: list.length,
+            approved: list.filter((m) => m.reviewStatus === 'approved').length,
+            waiting: list.filter((m) => m.reviewStatus === 'pending' || m.reviewStatus === 'needs_recheck' || m.reviewStatus === null).length,
+            flagged: list.filter((m) => m.autoStatus === 'warning' || m.autoStatus === 'failed').length,
+            visible: list.filter((m) => m.visible).length,
+        });
+    }
+    return out;
+}
+
 export async function GET() {
     if (!(await admin())) return NextResponse.json({ error: 'Only admins can open problem generation.' }, { status: 403 });
 
@@ -53,11 +77,12 @@ export async function GET() {
             .order('created_at', { ascending: false }).limit(40);
         if (ladders.error) throw ladders.error;
 
-        const [sources, cardsTotal, cardsAuto, cardsReady] = await Promise.all([
+        const [sources, cardsTotal, cardsAuto, cardsReady, review] = await Promise.all([
             Promise.all(SOURCE_STATUSES.map(async (s) => [s, await count('source_files', (q) => q.eq('status', s))] as const)),
             count('idea_cards'),
             count('idea_cards', (q) => q.eq('origin', 'auto')),
             count('idea_cards', (q) => q.neq('status', 'used').eq('ladder_fit', 'good')),
+            reviewProgress((ladders.data || []).map((l) => l.root_problem_id).filter(Boolean) as string[]),
         ]);
 
         return NextResponse.json({
@@ -65,7 +90,7 @@ export async function GET() {
             workflow: { ...GENERATION_WORKFLOW, ...workflow },
             tablesMissing: false,
             runs: runs.data,
-            ladders: ladders.data,
+            ladders: (ladders.data || []).map((l) => ({ ...l, review: l.root_problem_id ? review.get(l.root_problem_id) ?? null : null })),
             sources: Object.fromEntries(sources),
             cards: { total: cardsTotal, auto: cardsAuto, readyGood: cardsReady },
         });

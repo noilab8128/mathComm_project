@@ -77,7 +77,7 @@ export default function GenerationPage() {
     const running = w?.run && w.run.status !== "completed";
 
     return (
-        <div className="space-y-6 p-4 md:p-8">
+        <div className="space-y-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900">Problem generation</h1>
@@ -239,6 +239,12 @@ export default function GenerationPage() {
             {state?.ladders && (
                 <section>
                     <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Generated ladders</h2>
+                    {state.ladders.some((l) => l.status === "draft") && (
+                        <p className="mb-2 text-xs text-slate-600">
+                            A draft (test run) is not uploaded. After reading it, upload it from <code>olympiad/</code> with{" "}
+                            <code>python3 generate/make_ladders.py --upload-draft &lt;Key&gt;</code> (the checks run again first).
+                        </p>
+                    )}
                     <div className="overflow-x-auto rounded-md border border-slate-200 bg-white">
                         <Table>
                             <TableHeader>
@@ -248,13 +254,14 @@ export default function GenerationPage() {
                                     <TableHead>Idea card</TableHead>
                                     <TableHead>Status</TableHead>
                                     <TableHead>Checks</TableHead>
+                                    <TableHead>Review</TableHead>
                                     <TableHead className="text-right">Cost</TableHead>
                                     <TableHead>Made</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {state.ladders.length === 0 && (
-                                    <TableRow><TableCell colSpan={7} className="text-sm text-slate-500">No ladders yet.</TableCell></TableRow>
+                                    <TableRow><TableCell colSpan={8} className="text-sm text-slate-500">No ladders yet.</TableCell></TableRow>
                                 )}
                                 {state.ladders.map((l) => {
                                     const errors = l.errors ?? [];
@@ -276,6 +283,9 @@ export default function GenerationPage() {
                                                     <span className="text-amber-700" title={warnings.join("\n")}>{warnings.length} warning(s) to read</span>
                                                 ) : "All passed"}
                                             </TableCell>
+                                            <TableCell className="whitespace-nowrap text-xs">
+                                                <ReviewProgress ladder={l} />
+                                            </TableCell>
                                             <TableCell className="text-right tabular-nums">${Number(l.cost_usd).toFixed(2)}</TableCell>
                                             <TableCell className="whitespace-nowrap text-xs text-slate-500">{when(l.created_at)}</TableCell>
                                         </TableRow>
@@ -285,6 +295,31 @@ export default function GenerationPage() {
                         </Table>
                     </div>
                 </section>
+            )}
+        </div>
+    );
+}
+
+/** Uploaded ladders: approved / total, plus what still waits, with a link to review the ladder from its first problem. */
+function ReviewProgress({ ladder }: { ladder: GeneratedLadderRow }) {
+    const r = ladder.review;
+    if (ladder.status !== "uploaded" || !r) return <span className="text-slate-400">—</span>;
+    if (r.problems === 0) return <span className="text-slate-500">Problems not found</span>;
+    const done = r.approved === r.problems;
+    return (
+        <div className="space-y-0.5">
+            <div className={done ? "font-medium text-emerald-700" : "text-slate-700"}>
+                <span className="tabular-nums">{r.approved}/{r.problems}</span> approved
+                {r.visible > 0 && <span className="text-slate-500"> · {r.visible} visible</span>}
+            </div>
+            {!done && (
+                <div className="text-slate-500">
+                    {r.waiting > 0 && <span>{r.waiting} waiting</span>}
+                    {r.flagged > 0 && <span className="text-amber-700">{r.waiting > 0 ? " · " : ""}{r.flagged} flagged</span>}
+                    {ladder.root_problem_id && (
+                        <Link href={`/admin/reviews/${ladder.root_problem_id}`} className="ml-2 underline">Review</Link>
+                    )}
+                </div>
             )}
         </div>
     );
