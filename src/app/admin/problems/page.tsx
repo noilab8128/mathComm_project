@@ -1012,6 +1012,7 @@ export default function ProblemManagementPage() {
           onSelectProblem={handleSelectProblem}
           onDeleteProblem={handleDeleteProblem}
           onToggleExpanded={handleToggleExpanded}
+          onSetExpanded={(ids) => setExpandedProblems(new Set(ids))}
           onPageChange={setCurrentPage}
           onPageSizeChange={setPageSize}
           onDragStart={handleDragStart}

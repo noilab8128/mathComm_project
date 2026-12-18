@@ -211,13 +211,15 @@ export async function listProblems(q: ProblemListQuery) {
         ((sourceRes.data || []) as { source: string | null }[]).map((r) => r.source).filter((s): s is string => !!s),
     )).sort();
     const ladders = roots.filter((id) => (childrenOf.get(id) || []).length > 0).length;
+    // Main problems: matching problems with nothing above them (a ladder's top problem or a single problem).
+    const main = matched.filter((m) => !parentOf.has(m.id)).length;
 
     return {
         problems,
         children,
         hierarchies: links,
         count: roots.length, // units (ladders and single problems) matching the filters
-        stats: { total: matched.length, ...stats, ladders, singles: roots.length - ladders },
+        stats: { total: matched.length, ...stats, ladders, singles: roots.length - ladders, main, sub: matched.length - main },
         sources,
         hiddenIds: await hiddenFromPublic(pageIds),
         statusById,

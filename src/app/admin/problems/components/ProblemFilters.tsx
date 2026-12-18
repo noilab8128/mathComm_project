@@ -52,7 +52,7 @@ export function ProblemFilters({
                     <CardTitle className="text-xl font-semibold text-slate-800">
                         Problem List
                         <span className="ml-2 text-sm font-normal text-slate-500">
-                            ({totalCount})
+                            ({totalCount} main problems)
                         </span>
                     </CardTitle>
 

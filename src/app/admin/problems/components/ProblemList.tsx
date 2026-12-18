@@ -37,6 +37,8 @@ interface ProblemListProps {
     onSelectProblem: (problem: Problem) => void;
     onDeleteProblem: (id: string) => void;
     onToggleExpanded: (id: string) => void;
+    /** Set which ladders are open (Expand all / Collapse all) */
+    onSetExpanded?: (ids: string[]) => void;
     onPageChange: (page: number) => void;
     onPageSizeChange: (size: number) => void;
     onDragStart: (e: React.DragEvent, problemId: string) => void;
@@ -74,6 +76,7 @@ export function ProblemList({
     onSelectProblem,
     onDeleteProblem,
     onToggleExpanded,
+    onSetExpanded,
     onPageChange,
     onPageSizeChange,
     onDragStart,
@@ -181,12 +184,26 @@ export function ProblemList({
                                             </div>
                                         </div>
                                     )}
-                                    <Table>
+                                    {onSetExpanded && topLevel.some(p => descendants(p.id).length > 0) && (
+                                        <div className="flex items-center justify-end gap-1 mb-2">
+                                            <Button variant="ghost" size="sm" className="text-xs text-slate-600"
+                                                onClick={() => onSetExpanded(topLevel.filter(p => descendants(p.id).length > 0).map(p => p.id))}>
+                                                Expand all
+                                            </Button>
+                                            <Button variant="ghost" size="sm" className="text-xs text-slate-600" onClick={() => onSetExpanded([])}>
+                                                Collapse all
+                                            </Button>
+                                        </div>
+                                    )}
+                                    {/* Fixed column widths: the problem column gets the rest of the width and long titles are
+                                        cut with "…" (full title on hover), so every row stays one or two lines high. */}
+                                    <Table className="table-fixed">
                                         <TableHeader>
                                             <TableRow>
-                                                <TableHead className="w-[50px]">
+                                                <TableHead className="w-[44px]">
                                                     <input
                                                         type="checkbox"
+                                                        aria-label="Select all problems on this page"
                                                         onChange={(e) => {
                                                             if (e.target.checked) {
                                                                 selectAllProblems(problems.map(p => p.id));
@@ -198,11 +215,10 @@ export function ProblemList({
                                                         className="rounded border-slate-300 text-slate-700 focus:ring-slate-400"
                                                     />
                                                 </TableHead>
-                                                <TableHead>Title</TableHead>
-                                                <TableHead>Source</TableHead>
-                                                <TableHead>Category</TableHead>
+                                                <TableHead>Problem</TableHead>
+                                                <TableHead className="w-[220px]">Review</TableHead>
                                                 <TableHead
-                                                    className="cursor-pointer hover:bg-slate-100 transition-colors"
+                                                    className="w-[96px] cursor-pointer hover:bg-slate-100 transition-colors"
                                                     onClick={() => {
                                                         if (sortBy === 'difficulty_asc') onSortChange('difficulty_desc');
                                                         else onSortChange('difficulty_asc');
@@ -210,9 +226,8 @@ export function ProblemList({
                                                 >
                                                     Difficulty {sortBy === 'difficulty_asc' ? '↑' : sortBy === 'difficulty_desc' ? '↓' : ''}
                                                 </TableHead>
-                                                <TableHead>Linked</TableHead>
                                                 <TableHead
-                                                    className="cursor-pointer hover:bg-slate-100 transition-colors"
+                                                    className="w-[108px] cursor-pointer hover:bg-slate-100 transition-colors"
                                                     onClick={() => {
                                                         if (sortBy === 'newest') onSortChange('oldest');
                                                         else onSortChange('newest');
@@ -220,12 +235,12 @@ export function ProblemList({
                                                 >
                                                     Created {sortBy === 'newest' ? '↓' : sortBy === 'oldest' ? '↑' : ''}
                                                 </TableHead>
-                                                <TableHead className="text-right">Actions</TableHead>
+                                                <TableHead className="w-[140px] text-right">Actions</TableHead>
                                             </TableRow>
                                         </TableHeader>
                                         <TableBody>
                                             {(() => {
-                                                const renderProblemRow = (problem: Problem, depth: number = 0, path: Set<string> = new Set()): React.ReactNode[] => {
+                                                const renderProblemRow = (problem: Problem, depth: number = 0, path: Set<string> = new Set(), root: Problem = problem): React.ReactNode[] => {
                                                     // `path` holds the rows above this one, so looped links cannot recurse forever.
                                                     const childPath = new Set(path).add(problem.id);
                                                     const childProblems = problems.filter(p =>
@@ -236,16 +251,25 @@ export function ProblemList({
                                                         (a.hierarchyInfo?.sequenceOrder ?? 999) - (b.hierarchyInfo?.sequenceOrder ?? 999)
                                                         || a.title.localeCompare(b.title));
 
-                                                    const explicitLinkedProblems = problem.linkedProblems
-                                                        ? problems.filter(p =>
-                                                            problem.linkedProblems?.includes(p.id) &&
-                                                            p.parentProblemId !== problem.id
-                                                        )
-                                                        : [];
-                                                    const allLinkedProblems = [...childProblems, ...explicitLinkedProblems];
+                                                    const relatedCount = problem.linkedProblems
+                                                        ? problems.filter(p => problem.linkedProblems?.includes(p.id) && p.parentProblemId !== problem.id).length
+                                                        : 0;
                                                     const isSelected = selectedProblemIds.has(problem.id);
                                                     const isExpanded = expandedProblems.has(problem.id);
                                                     const hasChildren = childProblems.length > 0;
+                                                    const isLadder = depth === 0 && hasChildren;
+                                                    const members = isLadder ? [problem, ...descendants(problem.id)] : [problem];
+                                                    const diffs = members.map(m => m.difficulty).filter(d => typeof d === "number");
+
+                                                    // A step shows only what differs from its ladder ("Step 2"); the full title is on hover.
+                                                    const label = depth > 0 ? shortTitle(problem.title, root.title) : problem.title;
+                                                    const sameAsLadder = depth > 0 && problem.source === root.source && problem.category === root.category;
+                                                    const meta = [
+                                                        isLadder ? `Ladder · ${members.length} problems` : null,
+                                                        sameAsLadder ? null : problem.source,
+                                                        sameAsLadder ? null : lastCategory(problem.category),
+                                                        relatedCount > 0 ? `${relatedCount} related` : null,
+                                                    ].filter(Boolean).join(" · ");
 
                                                     const rows: React.ReactNode[] = [
                                                         <TableRow
@@ -258,102 +282,90 @@ export function ProblemList({
                                                             onDragOver={(e) => { e.stopPropagation(); onDragOver(e, problem.id); }}
                                                             onDragLeave={(e) => onDragLeave(e, problem.id)}
                                                             onDrop={(e) => { e.stopPropagation(); onDrop(e, problem.id); }}
-                                                            className={`cursor-pointer ${isSelected ? "bg-slate-50" : ""} hover:bg-slate-50 ${
+                                                            className={`cursor-pointer ${isSelected ? "bg-slate-100" : depth > 0 ? "bg-slate-50/70" : ""} hover:bg-slate-100 ${
                                                                 dropTargetId === problem.id && draggedProblemId !== problem.id
                                                                     ? "outline-2 outline-dashed outline-green-500 bg-green-50"
                                                                     : ""
                                                             }`}
                                                             onClick={() => onSelectProblem(problem)}
                                                         >
-                                                            <TableCell onClick={(e) => e.stopPropagation()} className="w-[50px]">
+                                                            <TableCell onClick={(e) => e.stopPropagation()} className="py-2">
                                                                 <input
                                                                     type="checkbox"
+                                                                    aria-label={`Select ${problem.title}`}
                                                                     checked={isSelected}
                                                                     onChange={() => toggleProblemSelection(problem.id)}
                                                                     className="rounded border-slate-300 text-slate-700 focus:ring-slate-400"
                                                                 />
                                                             </TableCell>
-                                                            <TableCell className="font-medium">
-                                                                <div className="flex flex-wrap items-center gap-2" style={{ paddingLeft: `${depth * 24}px` }}>
-                                                                    {hasChildren && (
+                                                            <TableCell className="py-2">
+                                                                <div className="flex items-center gap-2 min-w-0" style={{ paddingLeft: `${depth * 24}px` }}>
+                                                                    {hasChildren ? (
                                                                         <button
                                                                             onClick={(e) => {
                                                                                 e.stopPropagation();
                                                                                 onToggleExpanded(problem.id);
                                                                             }}
-                                                                            className="p-1 hover:bg-slate-200 rounded text-slate-500 w-6 h-6 flex items-center justify-center transition-transform"
+                                                                            aria-expanded={isExpanded}
+                                                                            aria-label={isExpanded ? "Hide the ladder's steps" : "Show the ladder's steps"}
+                                                                            className="shrink-0 p-1 hover:bg-slate-200 rounded text-slate-500 w-6 h-6 flex items-center justify-center"
                                                                         >
                                                                             {isExpanded ? '▼' : '▶'}
                                                                         </button>
+                                                                    ) : depth === 0 ? <span className="shrink-0 w-6" /> : (
+                                                                        <span className="shrink-0 w-6 text-center text-slate-400" aria-hidden>↳</span>
                                                                     )}
-                                                                    {!hasChildren && <div className="w-6" />} {/* Spacer */}
-
-                                                                    {depth > 0 && <span className="text-slate-400">↳</span>}
-
-                                                                    <span className={depth > 0 ? "text-slate-600" : "text-slate-900"}>
-                                                                        {problem.title}
-                                                                    </span>
-
-                                                                    {depth === 0 && hasChildren && <LadderSummary members={[problem, ...descendants(problem.id)]} />}
-                                                                    {!(depth === 0 && hasChildren) && <ReviewBadge problem={problem} />}
-
-                                                                    {problem.isHidden && (
-                                                                        <Badge variant="secondary" className="text-xs bg-slate-200 text-slate-700" title="Students cannot see this problem until it is approved on the Reviews page.">
+                                                                    <div className="min-w-0 flex-1">
+                                                                        <div className={`truncate ${depth > 0 ? "text-slate-700" : "font-medium text-slate-900"}`} title={problem.title}>
+                                                                            {label}
+                                                                        </div>
+                                                                        {meta && (
+                                                                            <div className="truncate text-xs text-slate-500" title={[problem.source, problem.category].filter(Boolean).join(" · ")}>
+                                                                                {meta}
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                            </TableCell>
+                                                            <TableCell className="py-2">
+                                                                <div className="flex flex-wrap items-center gap-1">
+                                                                    {isLadder ? <LadderSummary members={members} /> : <ReviewBadge problem={problem} />}
+                                                                    {problem.isHidden && !isLadder && (
+                                                                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-5 font-normal bg-slate-200 text-slate-700 border-slate-300" title="Students cannot see this problem until it is approved on the Reviews page.">
                                                                             Hidden
                                                                         </Badge>
                                                                     )}
-
                                                                     {inLoop(problem) && (
-                                                                        <Badge variant="secondary" className="text-xs bg-red-100 text-red-700" title="This problem's parent links form a loop. Remove one link in Manage Links.">
+                                                                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-5 font-normal bg-red-100 text-red-700 border-red-200" title="This problem's parent links form a loop. Remove one link in Manage Links.">
                                                                             Link loop
                                                                         </Badge>
                                                                     )}
-
                                                                     {problem.isGenerated && (
-                                                                        <Badge variant="secondary" className="text-xs bg-slate-100 text-slate-600" title="Written by AI. The review state is the badge next to the title.">
+                                                                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-5 font-normal bg-slate-100 text-slate-600 border-slate-200" title="Written by AI. The review state is the first badge.">
                                                                             AI-made
                                                                         </Badge>
                                                                     )}
                                                                 </div>
                                                             </TableCell>
-                                                            <TableCell>
-                                                                {problem.source ? (
-                                                                    <Badge 
-                                                                        variant="outline" 
-                                                                        className={`text-[10px] px-1.5 py-0 h-5 font-normal uppercase tracking-tight ${
-                                                                            problem.source.toLowerCase().includes('ai') 
-                                                                            ? "bg-slate-50 text-slate-700 border-slate-300" 
-                                                                            : "bg-slate-50 text-slate-500 border-slate-200"
-                                                                        }`}
-                                                                    >
-                                                                        {problem.source}
+                                                            <TableCell className="py-2">
+                                                                {isLadder && diffs.length > 1 ? (
+                                                                    <Badge className={`text-xs whitespace-nowrap ${getDifficultyColor(Math.max(...diffs))} border`} title={`Steps D${Math.min(...diffs)} to D${Math.max(...diffs)}; this problem D${problem.difficulty}`}>
+                                                                        D{Math.min(...diffs)}–{Math.max(...diffs)}
                                                                     </Badge>
                                                                 ) : (
-                                                                    <span className="text-slate-300 text-xs">-</span>
-                                                                )}
-                                                            </TableCell>
-                                                            <TableCell>{problem.category}</TableCell>
-                                                            <TableCell>
-                                                                <Badge className={`text-xs ${getDifficultyColor(problem.difficulty)} border`}>
-                                                                    D{problem.difficulty}
-                                                                </Badge>
-                                                            </TableCell>
-                                                            <TableCell>
-                                                                {allLinkedProblems.length > 0 ? (
-                                                                    <Badge variant="outline" className="text-xs">
-                                                                        {allLinkedProblems.length}
+                                                                    <Badge className={`text-xs ${getDifficultyColor(problem.difficulty)} border`}>
+                                                                        D{problem.difficulty}
                                                                     </Badge>
-                                                                ) : (
-                                                                    <span className="text-slate-400">-</span>
                                                                 )}
                                                             </TableCell>
-                                                            <TableCell className="text-slate-500 text-xs whitespace-nowrap">
+                                                            <TableCell className="py-2 text-slate-500 text-xs whitespace-nowrap">
                                                                 {new Date(problem.createdAt).toLocaleDateString()}
                                                             </TableCell>
-                                                            <TableCell className="text-right">
+                                                            <TableCell className="py-2 text-right">
                                                                 <div className="flex items-center justify-end gap-1 whitespace-nowrap">
-                                                                {/* Approval goes through the review workflow (reviews, history, required approvals). */}
-                                                                {(problem.isHidden || (problem.isGenerated && !problem.isReviewed)) && (
+                                                                {/* Approval goes through the review workflow (reviews, history, required approvals).
+                                                                    Shown for every problem not yet approved, Challenge and steps alike. */}
+                                                                {(problem.isHidden || problem.reviewStatus !== "approved") && (
                                                                     <Button
                                                                         asChild
                                                                         variant="ghost"
@@ -383,7 +395,7 @@ export function ProblemList({
 
                                                     if (isExpanded && hasChildren) {
                                                         childProblems.forEach(child => {
-                                                            rows.push(...renderProblemRow(child, depth + 1, childPath));
+                                                            rows.push(...renderProblemRow(child, depth + 1, childPath, root));
                                                         });
                                                     }
 
@@ -527,22 +539,32 @@ function ReviewBadge({ problem }: { problem: Problem }) {
     );
 }
 
-/** One line about a whole ladder: size, difficulty range, review progress, hidden and flagged problems. */
+/** Review state of a whole ladder: approvals, hidden and flagged problems. Size and difficulty range are in
+ *  the problem and difficulty columns. */
 function LadderSummary({ members }: { members: Problem[] }) {
-    const diffs = members.map((m) => m.difficulty).filter((d) => typeof d === "number");
     const approved = members.filter((m) => m.reviewStatus === "approved").length;
     const hidden = members.filter((m) => m.isHidden).length;
     const flagged = members.filter((m) => m.autoStatus === "failed" || m.autoStatus === "warning").length;
     const chip = "text-[10px] px-1.5 py-0 h-5 font-normal";
     return (
-        <span className="inline-flex flex-wrap items-center gap-1">
-            <Badge variant="outline" className={`${chip} bg-slate-50 text-slate-600 border-slate-200`}>Ladder · {members.length} problems</Badge>
-            {diffs.length > 0 && <Badge variant="outline" className={`${chip} bg-slate-50 text-slate-600 border-slate-200`}>D{Math.min(...diffs)}–D{Math.max(...diffs)}</Badge>}
+        <>
             <Badge variant="outline" className={`${chip} ${approved === members.length ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-slate-50 text-slate-600 border-slate-200"}`}>
                 Approved {approved}/{members.length}
             </Badge>
             {hidden > 0 && <Badge variant="outline" className={`${chip} bg-slate-200 text-slate-700 border-slate-300`}>{hidden} hidden</Badge>}
             {flagged > 0 && <Badge variant="outline" className={`${chip} bg-amber-50 text-amber-800 border-amber-200`}>⚠ {flagged} flagged</Badge>}
-        </span>
+        </>
     );
+}
+
+/** A step's title without its ladder's name: "Zero Sums — Step 2" under "Zero Sums — Challenge" shows "Step 2". */
+function shortTitle(title: string, ladderTitle: string) {
+    const base = ladderTitle.split(" — ")[0];
+    return base && title.startsWith(base + " — ") ? title.slice(base.length + 3) : title;
+}
+
+/** The most specific part of a category path: "Algebra > Elementary Algebra > Sequences" shows "Sequences". */
+function lastCategory(category?: string | null) {
+    const parts = (category || "").split(">").map((x) => x.trim()).filter(Boolean);
+    return parts[parts.length - 1] || null;
 }

@@ -13,7 +13,7 @@ export function useProblems() {
     const [pageSize, setPageSize] = useState(20);
     const [totalCount, setTotalCount] = useState(0);
     // Counts over every problem matching the filters (GET /api/admin/problems -> stats), not only this page
-    const [stats, setStats] = useState<{ total: number; easy: number; medium: number; hard: number; ladders?: number; singles?: number } | null>(null);
+    const [stats, setStats] = useState<{ total: number; easy: number; medium: number; hard: number; ladders?: number; singles?: number; main?: number; sub?: number } | null>(null);
 
     // Filtering and sorting states
     const [filterCategory, setFilterCategory] = useState<string>("all");
