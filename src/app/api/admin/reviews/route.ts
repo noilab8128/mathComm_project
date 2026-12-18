@@ -15,7 +15,8 @@ export async function GET() {
     try {
         const [problemsRes, solutionsRes, statusRes, myReviewsRes, visible] = await Promise.all([
             supabaseAdmin.from('problems')
-                .select('id, title, content, difficulty, level, tags, source, is_reviewed, created_at, updated_at'),
+                // "*" so problem_no (supabase/sql/problem_numbers.sql) comes along once it exists, without breaking before
+                .select('*'),
             supabaseAdmin.from('solutions').select('problem_id, content, sequence_order'),
             supabaseAdmin.from('problem_verification_status').select('*'),
             supabaseAdmin.from('problem_reviews')
@@ -49,6 +50,7 @@ export async function GET() {
             const { ladder, part } = ladderPart(p.title);
             return {
                 id: p.id,
+                problemNo: p.problem_no ?? null,
                 title: p.title,
                 ladder,
                 part,

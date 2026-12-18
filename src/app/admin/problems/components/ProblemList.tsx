@@ -18,7 +18,7 @@ import { getDifficultyLabel } from "@/lib/supabase";
 import { LearningPathView } from "./LearningPathView";
 import { LadderSplitView } from "./LadderSplitView";
 import { Pagination } from "@/components/admin/Pagination";
-import { shortId } from "@/lib/problemIds";
+import { problemCode } from "@/lib/problemIds";
 
 interface ProblemListProps {
     problems: Problem[];
@@ -275,7 +275,7 @@ export function ProblemList({
                                                     const label = depth > 0 ? shortTitle(problem.title, root.title) : problem.title;
                                                     const sameAsLadder = depth > 0 && problem.source === root.source && problem.category === root.category;
                                                     const meta = [
-                                                        `#${shortId(problem.id)}`,
+                                                        problemCode(problem.problemNo, problem.id),
                                                         isLadder ? `Ladder · ${members.length} problems` : null,
                                                         sameAsLadder ? null : problem.source,
                                                         sameAsLadder ? null : lastCategory(problem.category),

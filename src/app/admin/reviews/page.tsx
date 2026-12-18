@@ -8,12 +8,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Loader2, Search, AlertTriangle, CheckCircle2, Clock, XCircle, MessageSquare, RefreshCw } from "lucide-react";
 import { AUTO_STYLE, REVIEW_STYLE, DECISION_LABEL } from "./styles";
 import { Pagination } from "@/components/admin/Pagination";
-import { shortId, shortDate } from "@/lib/problemIds";
+import { problemCode, parseProblemNo, shortDate } from "@/lib/problemIds";
 
 // Problem reviews: list. Admins and reviewers. Plan: Archive/docs/PROBLEM_VERIFICATION_PLAN_v2.md §6.
 
 interface ReviewRow {
     id: string;
+    problemNo: number | null;
     title: string;
     ladder: string | null;
     part: string | null;
@@ -293,12 +294,14 @@ export default function ReviewListPage() {
 
     const shown = useMemo(() => {
         const q = query.trim().toLowerCase();
+        const searchNo = parseProblemNo(q);
         return rows
             .filter((r) => matches(r, filter))
             .filter((r) => !onlyMine || !r.myDecision)
             .filter((r) => source === "all" || (r.source || "(no source)") === source)
-            // Title, or the problem's ID: the short form shown in the list (#3f2a9c1d) or the full one
-            .filter((r) => !q || r.title.toLowerCase().includes(q) || r.id.toLowerCase().startsWith(q.replace(/^#/, "")))
+            // Title, the problem number (P-000238, p238, 238) or the UUID (#3f2a9c1d or the full one)
+            .filter((r) => !q || r.title.toLowerCase().includes(q) || r.id.toLowerCase().startsWith(q.replace(/^#/, ""))
+                || (searchNo !== null && r.problemNo === searchNo))
             .sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
     }, [rows, filter, onlyMine, source, query]);
 
@@ -392,7 +395,7 @@ export default function ReviewListPage() {
             <div className="flex flex-wrap items-center gap-3">
                 <div className="relative w-full sm:w-72">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                    <Input id="review-search" aria-label="Search by title or ID" placeholder="Search title or ID (#3f2a9c1d)" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-9 h-9" />
+                    <Input id="review-search" aria-label="Search by title or ID" placeholder="Search title or number (P-000238)" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-9 h-9" />
                 </div>
                 <select
                     id="review-source"
@@ -513,7 +516,7 @@ export default function ReviewListPage() {
                                         <Badge variant="secondary" className="ml-2 text-xs bg-slate-200 text-slate-700" title="Students cannot see this problem until it is approved.">Hidden</Badge>
                                     )}
                                     <div className="text-xs text-slate-500 mt-0.5 truncate">
-                                        <span className="font-mono text-slate-400" title={`Problem ID ${r.id}`}>#{shortId(r.id)}</span>
+                                        <span className="font-mono text-slate-400" title={`Problem ID ${r.id}`}>{problemCode(r.problemNo, r.id)}</span>
                                         {" · "}{r.source || "No source"}
                                         {r.createdAt ? ` · added ${shortDate(r.createdAt)}` : ""}
                                     </div>

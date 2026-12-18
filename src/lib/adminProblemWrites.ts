@@ -30,6 +30,7 @@ export function asSolutions(value: unknown): Row[] | undefined {
  * which only the review workflow changes (/api/admin/reviews/[id], plan: PROBLEM_VERIFICATION_PLAN_v2.md).
  */
 const REVIEW_ONLY = ["is_reviewed"];
+// problem_no is given by the database (identity column) and never changes; edits never send it.
 function withoutKeys(row: Row, keys: string[]): Row {
     const copy = { ...row };
     for (const key of keys) delete copy[key];
@@ -39,7 +40,7 @@ function withoutKeys(row: Row, keys: string[]): Row {
 export async function createProblem(problem: Row, solutions?: Row[]) {
     const { data: created, error } = await supabaseAdmin
         .from("problems")
-        .insert([withoutKeys(problem, ["id", ...REVIEW_ONLY])])
+        .insert([withoutKeys(problem, ["id", "problem_no", ...REVIEW_ONLY])])
         .select()
         .single();
     if (error) throw error;
@@ -63,7 +64,7 @@ export async function createProblem(problem: Row, solutions?: Row[]) {
 export async function updateProblem(id: string, problem: Row, solutions?: Row[]) {
     const { data: updated, error } = await supabaseAdmin
         .from("problems")
-        .update({ ...withoutKeys(problem, ["id", ...REVIEW_ONLY]), updated_at: new Date().toISOString() })
+        .update({ ...withoutKeys(problem, ["id", "problem_no", ...REVIEW_ONLY]), updated_at: new Date().toISOString() })
         .eq("id", id)
         .select()
         .single();

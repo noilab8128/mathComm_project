@@ -16,7 +16,8 @@ export const DEFAULT_REQUIRED_APPROVALS = 1; // decision 4 (2026-11-18); scripts
 export async function loadProblem(id: string) {
     const [problemRes, solutionsRes, statusRes] = await Promise.all([
         supabaseAdmin.from("problems")
-            .select("id, title, content, difficulty, level, tags, source, category_path, is_reviewed, reviewer_id, created_at, updated_at")
+            // "*" so problem_no (supabase/sql/problem_numbers.sql) comes along once it exists, without breaking before
+            .select("*")
             .eq("id", id).maybeSingle(),
         supabaseAdmin.from("solutions").select("id, content, sequence_order").eq("problem_id", id),
         supabaseAdmin.from("problem_verification_status").select("*").eq("problem_id", id).maybeSingle(),

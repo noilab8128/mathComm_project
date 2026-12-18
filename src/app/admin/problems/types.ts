@@ -9,6 +9,8 @@ export interface Solution {
 
 export interface Problem {
     id: string;
+    /** Permanent number shown as "P-000238" (problems.problem_no); null until supabase/sql/problem_numbers.sql has run */
+    problemNo?: number | null;
     title: string;
     content: string; // KaTeX format
     difficulty: number;

@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "./supabase-admin";
+import { parseProblemNo } from "@/lib/problemIds";
 
 /**
  * Server-side reads for the admin problem editor (/admin/problems), with the service key.
@@ -110,6 +111,9 @@ function withFilters(query: any, q: ProblemListQuery, difficulty = q.difficulty)
         const parts = [`title.ilike.%${q.search}%`, `content.ilike.%${q.search}%`];
         const range = idPrefixRange(q.search);
         if (range) parts.push(`and(id.gte.${range[0]},id.lte.${range[1]})`);
+        // "P-000238", "p238" or "238": the problem number (supabase/sql/problem_numbers.sql)
+        const no = parseProblemNo(q.search);
+        if (no) parts.push(`problem_no.eq.${no}`);
         query = query.or(parts.join(","));
     }
     return query;

@@ -107,6 +107,7 @@ export function useProblems() {
 
                 return {
                     id: sp.id,
+                    problemNo: sp.problem_no ?? null,
                     title: sp.title,
                     content: sp.content,
                     // Default first solution content for legacy view

@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import MathPreview from "@/components/MathPreview";
 import { AlertTriangle, ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Eye, EyeOff, Loader2, RefreshCw, Info, Wrench } from "lucide-react";
 import { AUTO_STYLE, REVIEW_STYLE, DECISION_LABEL, DECISION_STYLE } from "../styles";
+import { problemCode } from "@/lib/problemIds";
 
 // Problem reviews: one problem. Admins and reviewers. Plan: Archive/docs/PROBLEM_VERIFICATION_PLAN_v2.md §3 and §6.
 
@@ -25,7 +26,7 @@ interface Sibling { id: string; part: string | null; reviewStatus: string | null
 interface Detail {
     me: { id: string; role: string };
     problem: {
-        id: string; title: string; content: string; difficulty: number; level: string | null; tags: string[] | null;
+        id: string; problem_no?: number | null; title: string; content: string; difficulty: number; level: string | null; tags: string[] | null;
         source: string | null; category_path: string | null; is_reviewed: boolean; ladder: string | null;
         part: string | null; label: string | null; updated_at: string; visible: boolean | null;
     };
@@ -244,6 +245,7 @@ export default function ReviewDetailPage() {
             <div className="space-y-2">
                 <h1 className="text-2xl font-bold tracking-tight text-slate-900">{problem.title}</h1>
                 <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
+                    <span className="font-mono text-slate-500" title={`Problem ID ${problem.id}`}>{problemCode(problem.problem_no, problem.id)}</span>
                     {problem.label && <Badge variant="secondary">{problem.label}</Badge>}
                     <span>Difficulty {problem.difficulty}</span>
                     <span>·</span><span>{problem.source || "No source"}</span>
