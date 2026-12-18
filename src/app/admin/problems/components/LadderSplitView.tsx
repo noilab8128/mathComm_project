@@ -1,0 +1,215 @@
+"use client";
+
+// Two-pane view of the problem list (added 2026-12-18, "Ladders" tab): the ladders and single problems of the
+// current page on the left, the chosen one on the right with every step in climbing order and its text.
+// The List and Learning path tabs are unchanged; to remove this view, revert the commit that added this file.
+import React from "react";
+import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import MathPreview from "@/components/MathPreview";
+import { Problem } from "../types";
+
+interface LadderSplitViewProps {
+    /** Top problems of the current page: a ladder's Challenge or a single problem */
+    units: Problem[];
+    /** Every loaded problem, including the steps below the units */
+    problems: Problem[];
+    onEdit: (problem: Problem) => void;
+    onDelete: (id: string) => void;
+}
+
+const REVIEW: Record<string, { text: string; cls: string }> = {
+    approved: { text: "Approved", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+    pending: { text: "Waiting", cls: "bg-slate-50 text-slate-600 border-slate-200" },
+    needs_recheck: { text: "Re-check", cls: "bg-violet-50 text-violet-700 border-violet-200" },
+    changes_requested: { text: "Changes requested", cls: "bg-amber-50 text-amber-800 border-amber-200" },
+    rejected: { text: "Rejected", cls: "bg-red-50 text-red-700 border-red-200" },
+};
+const chip = "text-[10px] px-1.5 py-0 h-5 font-normal";
+
+const diffColor = (d: number) =>
+    d <= 3 ? "bg-green-100 text-green-800 border-green-200"
+        : d <= 6 ? "bg-yellow-100 text-yellow-800 border-yellow-200"
+            : "bg-red-100 text-red-800 border-red-200";
+
+/** "Zero Sums — Challenge" → "Zero Sums" */
+const ladderName = (title: string) => title.split(" — ")[0] || title;
+
+/** What a problem is within its ladder: "Step 2", "Challenge", or the full title when it does not follow the pattern */
+const partName = (problem: Problem, root: Problem) => {
+    const base = ladderName(root.title);
+    return problem.title.startsWith(base + " — ") ? problem.title.slice(base.length + 3) : problem.title;
+};
+
+/** Problem text as safe HTML for MathPreview: escape tags, keep line breaks; MathJax still renders $…$. */
+const textToHtml = (text: string) =>
+    text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br/>");
+
+/** The "Answer: …" first line of the first solution, if there is one */
+const answerOf = (problem: Problem) => {
+    const sols = [...(problem.solutions || [])].sort((a, b) => (a.sequenceOrder ?? 0) - (b.sequenceOrder ?? 0));
+    for (const s of sols) {
+        const m = (s.content || "").split("\n")[0].match(/^\s*\**\s*Answer\s*:\s*\**\s*(.+?)\s*\**\s*$/i);
+        if (m) return m[1];
+    }
+    return null;
+};
+
+/** First paragraph of a text (ladder steps usually start with the same "Setup: …" paragraph) */
+const firstParagraph = (text: string) => (text || "").split(/\n\s*\n/)[0].trim();
+
+const flagged = (p: Problem) => p.autoStatus === "failed" || p.autoStatus === "warning";
+
+export function LadderSplitView({ units, problems, onEdit, onDelete }: LadderSplitViewProps) {
+    // Steps below a problem in climbing order (link sequence order), depth first
+    const stepsOf = React.useCallback((root: Problem): Problem[] => {
+        const out: Problem[] = [];
+        const seen = new Set([root.id]);
+        const walk = (id: string) => {
+            const kids = problems
+                .filter((p) => p.parentProblemId === id && !seen.has(p.id))
+                .sort((a, b) => (a.hierarchyInfo?.sequenceOrder ?? 999) - (b.hierarchyInfo?.sequenceOrder ?? 999)
+                    || a.title.localeCompare(b.title));
+            for (const k of kids) {
+                seen.add(k.id);
+                out.push(k);
+                walk(k.id);
+            }
+        };
+        walk(root.id);
+        return out;
+    }, [problems]);
+
+    const [selectedId, setSelectedId] = React.useState<string | null>(null);
+    const [showSetup, setShowSetup] = React.useState(false);
+    const selected = units.find((u) => u.id === selectedId) ?? units[0] ?? null;
+
+    if (!selected) return null;
+
+    const steps = stepsOf(selected);
+    // Students climb the steps first and finish with the Challenge
+    const climb = steps.length > 0 ? [...steps, selected] : [selected];
+    const approved = climb.filter((p) => p.reviewStatus === "approved").length;
+    const hidden = climb.filter((p) => p.isHidden).length;
+    const flags = climb.filter(flagged).length;
+
+    return (
+        <div className="flex gap-4 items-start">
+            {/* Left: ladders and single problems on this page */}
+            <nav className="w-[320px] shrink-0 border border-slate-200 rounded-lg overflow-hidden" aria-label="Ladders on this page">
+                <ul className="divide-y divide-slate-100">
+                    {units.map((u) => {
+                        const members = [u, ...stepsOf(u)];
+                        const ds = members.map((m) => m.difficulty).filter((d) => typeof d === "number");
+                        const ok = members.filter((m) => m.reviewStatus === "approved").length;
+                        const hid = members.filter((m) => m.isHidden).length;
+                        const fl = members.filter(flagged).length;
+                        const active = u.id === selected.id;
+                        return (
+                            <li key={u.id}>
+                                <button
+                                    type="button"
+                                    onClick={() => { setSelectedId(u.id); setShowSetup(false); }}
+                                    aria-current={active ? "true" : undefined}
+                                    className={`w-full text-left px-3 py-2.5 border-l-2 transition-colors ${active
+                                        ? "bg-slate-100 border-slate-900"
+                                        : "border-transparent hover:bg-slate-50"}`}
+                                >
+                                    <div className="truncate text-sm font-medium text-slate-900" title={u.title}>
+                                        {members.length > 1 ? ladderName(u.title) : u.title}
+                                    </div>
+                                    <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
+                                        <span>{members.length > 1 ? `${members.length} problems` : "Single problem"}</span>
+                                        <span aria-hidden>·</span>
+                                        <span>{ds.length > 1 ? `D${Math.min(...ds)}–${Math.max(...ds)}` : `D${u.difficulty}`}</span>
+                                        <span aria-hidden>·</span>
+                                        <span className={ok === members.length ? "text-emerald-700" : ""}>{ok}/{members.length} approved</span>
+                                        {hid > 0 && <span className="text-slate-700">· {hid} hidden</span>}
+                                        {fl > 0 && <span className="text-amber-700">· ⚠ {fl}</span>}
+                                    </div>
+                                </button>
+                            </li>
+                        );
+                    })}
+                </ul>
+            </nav>
+
+            {/* Right: the chosen ladder, step by step. Sticky so it stays in view while the left list scrolls. */}
+            <section className="flex-1 min-w-0 border border-slate-200 rounded-lg sticky top-4 max-h-[calc(100vh-6rem)] overflow-y-auto" aria-label="Chosen ladder">
+                <header className="px-5 py-4 border-b border-slate-100 bg-white sticky top-0 z-10">
+                    <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                            <h3 className="text-lg font-semibold text-slate-900 truncate" title={selected.title}>
+                                {steps.length > 0 ? ladderName(selected.title) : selected.title}
+                            </h3>
+                            <p className="text-xs text-slate-500 truncate" title={selected.category || ""}>
+                                {[steps.length > 0 ? `Ladder · ${climb.length} problems` : "Single problem", selected.source, selected.category]
+                                    .filter(Boolean).join(" · ")}
+                            </p>
+                        </div>
+                        <Button asChild variant="outline" size="sm" className="shrink-0">
+                            <Link href={`/admin/reviews/${climb[0].id}`}>Review from {steps.length > 0 ? "Step 1" : "here"}</Link>
+                        </Button>
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-1">
+                        <Badge variant="outline" className={`${chip} ${approved === climb.length ? REVIEW.approved.cls : REVIEW.pending.cls}`}>
+                            Approved {approved}/{climb.length}
+                        </Badge>
+                        {hidden > 0 && <Badge variant="outline" className={`${chip} bg-slate-200 text-slate-700 border-slate-300`}>{hidden} hidden</Badge>}
+                        {flags > 0 && <Badge variant="outline" className={`${chip} bg-amber-50 text-amber-800 border-amber-200`}>⚠ {flags} flagged</Badge>}
+                    </div>
+                </header>
+
+                <ol className="divide-y divide-slate-100">
+                    {climb.map((p, i) => {
+                        const r = REVIEW[p.reviewStatus ?? "pending"] ?? REVIEW.pending;
+                        const answer = answerOf(p);
+                        // A step that repeats the first step's setup paragraph shows only what is new
+                        const setup = firstParagraph(climb[0].content);
+                        const sameSetup = i > 0 && !showSetup && setup.length > 40 && firstParagraph(p.content) === setup;
+                        const body = sameSetup ? (p.content || "").slice((p.content || "").indexOf(setup) + setup.length).trim() : (p.content || "");
+                        return (
+                            <li key={p.id} className="px-5 py-4">
+                                <div className="flex items-center justify-between gap-3">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        <span className="shrink-0 w-6 h-6 rounded-full bg-slate-100 text-slate-600 text-xs flex items-center justify-center tabular-nums" aria-hidden>
+                                            {i + 1}
+                                        </span>
+                                        <span className="font-medium text-slate-900 truncate" title={p.title}>{partName(p, selected)}</span>
+                                        <Badge className={`text-xs ${diffColor(p.difficulty)} border shrink-0`}>D{p.difficulty}</Badge>
+                                        <Badge variant="outline" className={`${chip} ${r.cls} shrink-0`}>{r.text}</Badge>
+                                        {flagged(p) && <Badge variant="outline" className={`${chip} bg-amber-50 text-amber-800 border-amber-200 shrink-0`}>⚠ {p.autoStatus}</Badge>}
+                                        {p.isHidden && <Badge variant="outline" className={`${chip} bg-slate-200 text-slate-700 border-slate-300 shrink-0`}>Hidden</Badge>}
+                                    </div>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                        <Button variant="ghost" size="sm" onClick={() => onEdit(p)}>Edit</Button>
+                                        {p.reviewStatus !== "approved" && (
+                                            <Button asChild variant="ghost" size="sm" className="text-green-600 hover:text-green-800 hover:bg-green-50">
+                                                <Link href={`/admin/reviews/${p.id}`}>Review</Link>
+                                            </Button>
+                                        )}
+                                        <Button variant="ghost" size="sm" className="text-red-600 hover:text-red-800 hover:bg-red-50" onClick={() => onDelete(p.id)}>
+                                            Delete
+                                        </Button>
+                                    </div>
+                                </div>
+                                <div className="mt-2 pl-8 text-sm">
+                                    {sameSetup && (
+                                        <button type="button" onClick={() => setShowSetup(true)} className="mb-1 text-xs text-slate-500 underline-offset-2 hover:underline">
+                                            Same setup as {partName(climb[0], selected)} (show)
+                                        </button>
+                                    )}
+                                    <MathPreview html={textToHtml(body)} className="text-slate-800 leading-relaxed" />
+                                    <div className="mt-2 text-xs text-slate-500">
+                                        Answer: {answer ? <span className="font-medium text-slate-800">{answer}</span> : <span>none stored</span>}
+                                    </div>
+                                </div>
+                            </li>
+                        );
+                    })}
+                </ol>
+            </section>
+        </div>
+    );
+}

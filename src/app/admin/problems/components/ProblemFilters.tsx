@@ -14,8 +14,8 @@ import { CardTitle } from "@/components/ui/card";
 
 interface ProblemFiltersProps {
     totalCount: number;
-    viewMode: "list" | "grid" | "learning-path";
-    setViewMode: (mode: "list" | "grid" | "learning-path") => void;
+    viewMode: "ladders" | "list" | "grid" | "learning-path";
+    setViewMode: (mode: "ladders" | "list" | "grid" | "learning-path") => void;
     searchQuery: string;
     setSearchQuery: (query: string) => void;
     filterCategory: string;
@@ -58,6 +58,15 @@ export function ProblemFilters({
 
                     {/* View Mode Switcher */}
                     <div className="flex gap-1 bg-slate-100 p-1 rounded-lg">
+                        <button
+                            onClick={() => setViewMode("ladders")}
+                            className={`px-3 py-1 text-xs font-medium rounded transition-all ${viewMode === "ladders"
+                                ? "bg-slate-900 text-white shadow-sm"
+                                : "text-slate-600 hover:text-slate-800"
+                                }`}
+                        >
+                            Ladders
+                        </button>
                         <button
                             onClick={() => setViewMode("list")}
                             className={`px-3 py-1 text-xs font-medium rounded transition-all ${viewMode === "list"

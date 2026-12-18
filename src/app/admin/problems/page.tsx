@@ -56,7 +56,8 @@ export default function ProblemManagementPage() {
   } = useProblems();
 
   // --- UI State ---
-  const [viewMode, setViewMode] = useState<"list" | "grid" | "learning-path">("list");
+  // "ladders" (two panes, default since 2026-12-18) | "list" (table) | "learning-path" (graph)
+  const [viewMode, setViewMode] = useState<"ladders" | "list" | "grid" | "learning-path">("ladders");
   const [expandedProblems, setExpandedProblems] = useState<Set<string>>(new Set());
   const [selectedProblem, setSelectedProblem] = useState<Problem | null>(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);

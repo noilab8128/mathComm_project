@@ -16,10 +16,11 @@ import {
 import { Problem } from "../types";
 import { getDifficultyLabel } from "@/lib/supabase";
 import { LearningPathView } from "./LearningPathView";
+import { LadderSplitView } from "./LadderSplitView";
 
 interface ProblemListProps {
     problems: Problem[];
-    viewMode: "list" | "grid" | "learning-path";
+    viewMode: "ladders" | "list" | "grid" | "learning-path";
     selectedProblem: Problem | null;
     expandedProblems: Set<string>;
     draggedProblemId: string | null;
@@ -145,6 +146,13 @@ export function ProblemList({
                                 <div className="text-center text-slate-500 py-8">
                                     <p className="text-sm">No problems found</p>
                                 </div>
+                            ) : viewMode === "ladders" ? (
+                                <LadderSplitView
+                                    units={topLevel}
+                                    problems={problems}
+                                    onEdit={onSelectProblem}
+                                    onDelete={onDeleteProblem}
+                                />
                             ) : viewMode === "learning-path" ? (
                                 /* Learning Path View - React Flow */
                                 <LearningPathView
