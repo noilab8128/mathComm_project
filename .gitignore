@@ -65,3 +65,7 @@ next-env.d.ts
 # Python caches
 __pycache__/
 *.pyc
+
+# graphify knowledge graph output (generated locally; also the AST cache under src/)
+graphify-out/
+src/graphify-out/
