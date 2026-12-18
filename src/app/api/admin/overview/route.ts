@@ -13,6 +13,7 @@ const AUTO_STATUSES = ['passed', 'warning', 'failed', 'unverified'] as const;
 const LADDER_STATUSES = ['draft', 'uploaded', 'failed_checks', 'failed_upload'] as const;
 const GENERATION = { file: 'generate-problems.yml', name: 'Problem generation' };
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** The generation tables (supabase/sql/problem_generation.sql) may not exist yet. */
 function isMissingTable(error: { code?: string } | null) {
@@ -45,7 +46,19 @@ export async function GET() {
 
     try {
         const since = new Date(Date.now() - WEEK_MS).toISOString();
+        const sinceDay = since.slice(0, 10); // user_stats.last_activity_date is a date
+        const monthAgo = new Date(Date.now() - MONTH_MS).toISOString();
         const cfg = githubSettings();
+
+        // Students in the last 7 days (30 for new accounts). The user_stats row is made with the first activity, so
+        // "new" counts accounts that started solving, not sign-ups without any activity.
+        const studentsPromise = Promise.all([
+            count('user_stats', (q) => q.gte('last_activity_date', sinceDay)),
+            count('user_stats', (q) => q.gte('created_at', monthAgo)),
+            count('user_starts', (q) => q.gte('created_at', since)),
+            count('user_submissions', (q) => q.gte('created_at', since)),
+            count('user_submissions', (q) => q.gte('created_at', since).eq('is_correct', true)),
+        ]);
 
         const [users, problems, visibleSet, statusRows, review, auto, newThisWeek, approvalsThisWeek, notices, jobs, waitingRes] = await Promise.all([
             count('users', (q) => q, 'next_auth'),
@@ -66,6 +79,7 @@ export async function GET() {
             supabaseAdmin.from('problem_verification_status').select('problem_id').in('review_status', ['pending', 'needs_recheck']).limit(10000),
         ]);
         if (waitingRes.error) throw waitingRes.error;
+        const [active7, new30, starts7, submissions7, correct7] = await studentsPromise;
         const visible = visibleSet ? visibleSet.size : null;
         const waitingHidden = visibleSet ? (waitingRes.data || []).filter((r) => !visibleSet.has(r.problem_id)).length : null;
 
@@ -93,6 +107,7 @@ export async function GET() {
             review: { ...Object.fromEntries(review), waitingHidden },
             auto: Object.fromEntries(auto),
             week: { newProblems: newThisWeek, approvals: approvalsThisWeek },
+            students: { active7, new30, starts7, submissions7, correct7 },
             generation,
             jobs,
         });

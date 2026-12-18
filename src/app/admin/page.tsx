@@ -6,8 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-    Users, FileQuestion, BookOpen, Loader2, RefreshCw, ArrowRight, CheckCircle2, AlertTriangle,
-    Sparkles, EyeOff, Eye, ShieldCheck, ClipboardCheck, History, Bot,
+    Loader2, RefreshCw, ArrowRight, CheckCircle2, AlertTriangle, Sparkles, EyeOff, Eye, ShieldCheck, ClipboardCheck,
 } from "lucide-react";
 
 // The admin home page: where every problem is in the pipeline, what needs attention today, and whether the
@@ -22,6 +21,7 @@ interface Overview {
     review: Record<"pending" | "needs_recheck" | "changes_requested" | "rejected" | "approved", number> & { waitingHidden: number | null };
     auto: Record<"passed" | "warning" | "failed" | "unverified", number>;
     week: { newProblems: number; approvals: number };
+    students: { active7: number; new30: number; starts7: number; submissions7: number; correct7: number };
     generation: { ladders: Record<"draft" | "uploaded" | "failed_checks" | "failed_upload", number>; lastRun: { status: string; startedAt: string; dryRun: boolean } | null } | null;
     jobs: Job[];
 }
@@ -54,12 +54,9 @@ export default function AdminOverviewPage() {
     useEffect(() => { load(); }, [load]);
 
     return (
-        <div className="space-y-6">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-                <div className="flex flex-col gap-1">
-                    <h2 className="text-3xl font-bold tracking-tight text-slate-900">Overview</h2>
-                    <p className="text-slate-500">Where every problem is, and what needs your attention.</p>
-                </div>
+        <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-slate-500">What needs a person, where every problem is, how students use the site, and the nightly jobs.</p>
                 <div className="flex items-center gap-3 text-xs text-slate-500">
                     {loadedAt && <span>Updated {loadedAt.toLocaleTimeString()}</span>}
                     <Button variant="outline" size="sm" onClick={load} disabled={loading}>
@@ -77,11 +74,8 @@ export default function AdminOverviewPage() {
                 <>
                     <TodoCard data={data} />
                     <PipelineCard data={data} />
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                        <JobsCard jobs={data.jobs} />
-                        <QuickActions />
-                    </div>
-                    <KeyNumbers data={data} />
+                    <StudentsCard data={data} />
+                    <JobsCard jobs={data.jobs} />
                 </>
             )}
         </div>
@@ -99,11 +93,10 @@ function TodoCard({ data }: { data: Overview }) {
         { n: data.auto.warning, label: "problems have a warning (automatic or AI check)", href: reviewsLink("warning"), tone: "amber" },
         // New problems stay hidden until approved: these are the ones students are waiting for
         { n: data.review.waitingHidden ?? 0, label: "new problems are hidden and wait for review", href: reviewsLink("hidden"), tone: "amber" },
-        {
-            n: data.review.pending + data.review.needs_recheck - (data.review.waitingHidden ?? 0),
-            label: data.review.waitingHidden === null ? "problems wait for review" : "visible problems are not reviewed yet (existing ladders, not urgent)",
-            href: reviewsLink("todo"), tone: "slate",
-        },
+        // Without the visibility check every waiting problem may be urgent
+        ...(data.review.waitingHidden === null
+            ? [{ n: data.review.pending + data.review.needs_recheck, label: "problems wait for review", href: reviewsLink("todo"), tone: "slate" }]
+            : []),
         { n: data.review.changes_requested, label: "problems have changes requested", href: reviewsLink("changes_requested"), tone: "slate" },
         { n: data.problems.notChecked + data.auto.unverified, label: "problems are not checked yet (next nightly run)", href: reviewsLink("unverified"), tone: "slate" },
         { n: g?.draft ?? 0, label: "generated ladders are test-run drafts (read, then upload or leave)", href: "/admin/generation", tone: "slate" },
@@ -112,23 +105,25 @@ function TodoCard({ data }: { data: Overview }) {
         { n: off.length, label: `nightly job${off.length === 1 ? " is" : "s are"} turned OFF: ${off.map((j) => j.name).join(", ")}`, href: "/admin/reviews", tone: "amber" },
         { n: failedRuns.length, label: `last run failed: ${failedRuns.map((j) => j.name).join(", ")}`, href: "/admin/reviews/history", tone: "red" },
     ].filter((i) => i.n > 0);
+    // Problems students already see that nobody has reviewed yet (existing ladders): worth doing, never urgent
+    const backlog = data.review.waitingHidden === null ? 0 : data.review.pending + data.review.needs_recheck - data.review.waitingHidden;
 
     return (
-        <Card className="shadow-sm border-slate-200">
-            <CardHeader className="bg-white rounded-t-xl border-b border-slate-100 pb-4">
-                <CardTitle className="text-lg">To do</CardTitle>
-                <CardDescription>Things that need a person. Click a line to open the list.</CardDescription>
+        <Card className="gap-0 py-0 shadow-sm border-slate-200">
+            <CardHeader className="px-5 py-3 border-b border-slate-100 gap-0">
+                <CardTitle className="text-base">To do</CardTitle>
+                <CardDescription className="text-xs">Things that need a person. Click a line to open the list.</CardDescription>
             </CardHeader>
             <CardContent className="p-0">
                 {items.length === 0 ? (
-                    <div className="flex items-center gap-2 p-5 text-sm text-emerald-700">
-                        <CheckCircle2 className="w-4 h-4" aria-hidden="true" /> Nothing waits. Every problem is checked and reviewed, and every job ran.
+                    <div className="flex items-center gap-2 px-5 py-3 text-sm text-emerald-700">
+                        <CheckCircle2 className="w-4 h-4" aria-hidden="true" /> Nothing urgent. New problems are checked and reviewed, and every job ran.
                     </div>
                 ) : (
                     <ul className="divide-y divide-slate-100">
                         {items.map((i) => (
                             <li key={i.label}>
-                                <Link href={i.href} className="flex items-center gap-3 px-5 py-3 text-sm hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
+                                <Link href={i.href} className="flex items-center gap-3 px-5 py-2.5 text-sm hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
                                     <span className={`min-w-10 rounded-md px-2 py-0.5 text-center font-semibold tabular-nums ${i.tone === "red" ? "bg-red-50 text-red-700" : i.tone === "amber" ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-700"}`}>
                                         {fmt(i.n)}
                                     </span>
@@ -138,6 +133,12 @@ function TodoCard({ data }: { data: Overview }) {
                             </li>
                         ))}
                     </ul>
+                )}
+                {backlog > 0 && (
+                    <Link href={reviewsLink("todo")} className="flex items-center gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-2 text-xs text-slate-500 hover:text-slate-800 rounded-b-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
+                        Not urgent: {fmt(backlog)} problems students already see are not reviewed yet (existing ladders).
+                        <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    </Link>
                 )}
             </CardContent>
         </Card>
@@ -152,16 +153,16 @@ function PipelineCard({ data }: { data: Overview }) {
         {
             title: "Generated",
             icon: <Sparkles className="w-4 h-4" aria-hidden="true" />,
-            value: g ? g.uploaded : null,
-            unit: "ladders uploaded",
-            notes: g ? [`${fmt(g.draft)} test-run drafts`, `${fmt(g.failed_checks)} failed checks`, `${fmt(g.failed_upload)} upload failed`] : ["Generation tables not set up"],
+            value: g ? g.draft + g.uploaded + g.failed_checks + g.failed_upload : null,
+            unit: "ladders generated",
+            notes: g ? [`${fmt(g.uploaded)} uploaded · ${fmt(g.draft)} drafts`, `${fmt(g.failed_checks + g.failed_upload)} failed`] : ["Generation tables not set up"],
             href: "/admin/generation",
         },
         {
             title: "Hidden",
             icon: <EyeOff className="w-4 h-4" aria-hidden="true" />,
             value: data.problems.hidden,
-            unit: "problems not shown to students",
+            unit: "hidden from students",
             notes: ["New problems stay hidden until approved"],
             href: reviewsLink("todo"),
         },
@@ -170,7 +171,7 @@ function PipelineCard({ data }: { data: Overview }) {
             icon: <ShieldCheck className="w-4 h-4" aria-hidden="true" />,
             value: data.auto.passed,
             unit: "passed",
-            notes: [`${fmt(data.auto.warning)} warning`, `${fmt(data.auto.failed)} failed`, `${fmt(data.auto.unverified + data.problems.notChecked)} not checked`],
+            notes: [`${fmt(data.auto.warning)} warning · ${fmt(data.auto.failed)} failed`, `${fmt(data.auto.unverified + data.problems.notChecked)} not checked`],
             href: reviewsLink("all"),
         },
         {
@@ -178,36 +179,41 @@ function PipelineCard({ data }: { data: Overview }) {
             icon: <ClipboardCheck className="w-4 h-4" aria-hidden="true" />,
             value: data.review.approved,
             unit: "approved",
-            notes: [`${fmt(data.review.pending + data.review.needs_recheck)} waiting`, `${fmt(data.review.changes_requested)} changes requested`, `${fmt(data.review.rejected)} rejected`],
+            notes: [`${fmt(data.review.pending + data.review.needs_recheck)} waiting`, `${fmt(data.review.changes_requested)} changes asked · ${fmt(data.review.rejected)} rejected`],
             href: reviewsLink("approved"),
         },
         {
             title: "Visible",
             icon: <Eye className="w-4 h-4" aria-hidden="true" />,
             value: data.problems.visible,
-            unit: `of ${fmt(data.problems.total)} problems shown to students`,
-            notes: ["Includes the ladders kept visible by the transition rule"],
+            unit: `of ${fmt(data.problems.total)} shown to students`,
+            notes: ["Includes existing ladders kept visible"],
             href: "/admin/problems",
         },
     ];
 
     return (
-        <Card className="shadow-sm border-slate-200">
-            <CardHeader className="bg-white rounded-t-xl border-b border-slate-100 pb-4">
-                <CardTitle className="text-lg">Problem pipeline</CardTitle>
-                <CardDescription>Generation → hidden upload → automatic and AI checks → review → visible to students</CardDescription>
+        <Card className="gap-0 py-0 shadow-sm border-slate-200">
+            <CardHeader className="px-5 py-3 border-b border-slate-100 gap-0">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                    <CardTitle className="text-base">Problem pipeline</CardTitle>
+                    <span className="text-xs text-slate-500">Last 7 days: {fmt(data.week.newProblems)} new problems · {fmt(data.week.approvals)} approvals</span>
+                </div>
+                <CardDescription className="text-xs">Generation → hidden upload → automatic and AI checks → review → visible to students</CardDescription>
             </CardHeader>
-            <CardContent className="p-4 bg-slate-50/50 rounded-b-xl">
-                <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <CardContent className="p-3 bg-slate-50/50 rounded-b-xl">
+                <ol className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
                     {steps.map((s, i) => (
                         <li key={s.title} className="relative">
-                            <Link href={s.href} className="block h-full rounded-lg border border-slate-200 bg-white p-4 hover:border-slate-300 hover:shadow-sm transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
-                                <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-slate-500">
+                            <Link href={s.href} className="block h-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 hover:border-slate-300 hover:shadow-sm transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
+                                <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-slate-500">
                                     <span className="text-slate-400 tabular-nums">{i + 1}</span>{s.icon}{s.title}
                                 </div>
-                                <div className="mt-2 text-2xl font-bold tracking-tight text-slate-900 tabular-nums">{fmt(s.value)}</div>
-                                <div className="text-xs text-slate-500">{s.unit}</div>
-                                <ul className="mt-3 space-y-0.5 text-xs text-slate-600">
+                                <div className="mt-1 flex items-baseline gap-1.5">
+                                    <span className="text-xl font-bold tracking-tight text-slate-900 tabular-nums">{fmt(s.value)}</span>
+                                    <span className="text-xs text-slate-500 truncate">{s.unit}</span>
+                                </div>
+                                <ul className="mt-1 space-y-0.5 text-[11px] text-slate-600">
                                     {s.notes.map((n) => <li key={n}>{n}</li>)}
                                 </ul>
                             </Link>
@@ -238,25 +244,20 @@ function runText(run: Run) {
 
 function JobsCard({ jobs }: { jobs: Job[] }) {
     return (
-        <Card className="lg:col-span-2 shadow-sm border-slate-200">
-            <CardHeader className="bg-white rounded-t-xl border-b border-slate-100 pb-4">
-                <div className="flex items-center justify-between">
-                    <div>
-                        <CardTitle className="text-lg">Automatic jobs</CardTitle>
-                        <CardDescription>GitHub Actions. Turn checks on or off on the Reviews page.</CardDescription>
-                    </div>
-                    <Bot className="w-5 h-5 text-slate-400" aria-hidden="true" />
-                </div>
+        <Card className="gap-0 py-0 shadow-sm border-slate-200">
+            <CardHeader className="px-5 py-3 border-b border-slate-100 gap-0">
+                <CardTitle className="text-base">Automatic jobs</CardTitle>
+                <CardDescription className="text-xs">GitHub Actions. Turn the checks on or off on the Reviews page.</CardDescription>
             </CardHeader>
             <CardContent className="p-0">
                 <ul className="divide-y divide-slate-100">
                     {jobs.map((j) => {
                         const failed = j.run?.status === "completed" && j.run.conclusion === "failure";
                         return (
-                            <li key={j.key} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-sm">
-                                <span className="w-40 font-medium text-slate-800">{j.name}</span>
+                            <li key={j.key} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2 text-sm">
+                                <span className="w-44 shrink-0 whitespace-nowrap font-medium text-slate-800">{j.name}</span>
                                 {stateBadge(j.state)}
-                                <span className="text-xs text-slate-500">{j.schedule}</span>
+                                <span className="text-xs text-slate-500 whitespace-nowrap">{j.schedule}</span>
                                 <span className={`ml-auto text-xs ${failed ? "text-red-600 font-medium" : "text-slate-600"}`}>
                                     {failed && <AlertTriangle className="inline w-3.5 h-3.5 mr-1 -mt-0.5" aria-hidden="true" />}
                                     {runText(j.run)}
@@ -273,54 +274,45 @@ function JobsCard({ jobs }: { jobs: Job[] }) {
     );
 }
 
-/* ---------- Quick actions ---------- */
+/* ---------- Students ---------- */
 
-function QuickActions() {
-    const actions = [
-        { href: "/admin/reviews", icon: <ClipboardCheck className="w-4 h-4 mr-3" aria-hidden="true" />, label: "Review problems" },
-        { href: "/admin/reviews/history", icon: <History className="w-4 h-4 mr-3" aria-hidden="true" />, label: "Automatic check history" },
-        { href: "/admin/problems", icon: <FileQuestion className="w-4 h-4 mr-3" aria-hidden="true" />, label: "Manage problems" },
-        { href: "/admin/users", icon: <Users className="w-4 h-4 mr-3" aria-hidden="true" />, label: "Manage user roles" },
-        { href: "/admin/notices", icon: <BookOpen className="w-4 h-4 mr-3" aria-hidden="true" />, label: "Post an announcement" },
+function StudentsCard({ data }: { data: Overview }) {
+    const st = data.students;
+    const rate = st.submissions7 > 0 ? `${Math.round((st.correct7 / st.submissions7) * 100)}%` : "—";
+    const cells = [
+        { label: "Accounts", value: fmt(data.users), note: `${fmt(st.new30)} started in 30 days`, href: "/admin/users" },
+        { label: "Active students", value: fmt(st.active7), note: "solved or submitted", href: "/admin/users" },
+        { label: "Problems opened", value: fmt(st.starts7), note: "times a problem was started", href: null },
+        { label: "Answers submitted", value: fmt(st.submissions7), note: `${fmt(st.correct7)} correct`, href: null },
+        { label: "Correct rate", value: rate, note: "of submitted answers", href: null },
+        { label: "Notices", value: fmt(data.notices), note: "published", href: "/admin/notices" },
     ];
     return (
-        <Card className="shadow-sm border-slate-200">
-            <CardHeader className="bg-white rounded-t-xl border-b border-slate-100 pb-4">
-                <CardTitle className="text-lg">Quick actions</CardTitle>
-                <CardDescription>Shortcuts to common tasks</CardDescription>
+        <Card className="gap-0 py-0 shadow-sm border-slate-200">
+            <CardHeader className="px-5 py-3 border-b border-slate-100 gap-0">
+                <CardTitle className="text-base">Students</CardTitle>
+                <CardDescription className="text-xs">Last 7 days unless noted.</CardDescription>
             </CardHeader>
-            <CardContent className="p-4 flex flex-col gap-3 bg-slate-50/50 rounded-b-xl">
-                {actions.map((a) => (
-                    <Button key={a.href} asChild className="w-full justify-start bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 hover:text-slate-900 hover:border-slate-300 shadow-sm transition-all h-11">
-                        <Link href={a.href}>{a.icon}{a.label}</Link>
-                    </Button>
-                ))}
-            </CardContent>
-        </Card>
-    );
-}
-
-/* ---------- Key numbers ---------- */
-
-function KeyNumbers({ data }: { data: Overview }) {
-    return (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <MetricCard title="Users" value={fmt(data.users)} note="Registered accounts" icon={<Users className="w-5 h-5 text-slate-700" aria-hidden="true" />} />
-            <MetricCard title="Problems" value={fmt(data.problems.total)} note={`${fmt(data.problems.visible)} visible · ${fmt(data.problems.hidden)} hidden`} icon={<FileQuestion className="w-5 h-5 text-slate-700" aria-hidden="true" />} />
-            <MetricCard title="Last 7 days" value={fmt(data.week.newProblems)} note={`new problems · ${fmt(data.week.approvals)} approvals`} icon={<ClipboardCheck className="w-5 h-5 text-slate-700" aria-hidden="true" />} />
-            <MetricCard title="Published notices" value={fmt(data.notices)} note="Shown to students" icon={<BookOpen className="w-5 h-5 text-emerald-600" aria-hidden="true" />} colorClass="bg-emerald-50" />
-        </div>
-    );
-}
-
-function MetricCard({ title, value, note, icon, colorClass = "bg-slate-50" }: { title: string; value: string; note: string; icon: React.ReactNode; colorClass?: string }) {
-    return (
-        <Card className="shadow-sm border-slate-100">
-            <CardContent className="p-6">
-                <div className={`mb-4 inline-flex p-3 rounded-lg ${colorClass}`}>{icon}</div>
-                <h3 className="text-sm font-medium text-slate-500 mb-1">{title}</h3>
-                <div className="text-3xl font-bold tracking-tight text-slate-900 mb-2 tabular-nums">{value}</div>
-                <div className="text-xs font-medium text-slate-500">{note}</div>
+            <CardContent className="p-3 bg-slate-50/50 rounded-b-xl">
+                <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                    {cells.map((c) => {
+                        const body = (
+                            <>
+                                <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{c.label}</div>
+                                <div className="text-xl font-bold tracking-tight text-slate-900 tabular-nums">{c.value}</div>
+                                <div className="text-[11px] text-slate-500 truncate">{c.note}</div>
+                            </>
+                        );
+                        const box = "block h-full rounded-lg border border-slate-200 bg-white px-3 py-2.5";
+                        return (
+                            <li key={c.label}>
+                                {c.href ? (
+                                    <Link href={c.href} className={`${box} hover:border-slate-300 hover:shadow-sm transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400`}>{body}</Link>
+                                ) : <div className={box}>{body}</div>}
+                            </li>
+                        );
+                    })}
+                </ul>
             </CardContent>
         </Card>
     );
@@ -330,13 +322,13 @@ function MetricCard({ title, value, note, icon, colorClass = "bg-slate-50" }: { 
 
 function Skeleton() {
     return (
-        <div className="space-y-6" aria-busy="true" aria-label="Loading the overview">
+        <div className="space-y-4" aria-busy="true" aria-label="Loading the overview">
             <div className="flex items-center gap-2 text-sm text-slate-500">
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> Loading counts…
             </div>
-            <div className="h-40 rounded-xl border border-slate-200 bg-slate-50 animate-pulse" />
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                {Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-36 rounded-lg border border-slate-200 bg-slate-50 animate-pulse" />)}
+            <div className="h-24 rounded-xl border border-slate-200 bg-slate-50 animate-pulse" />
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                {Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-24 rounded-lg border border-slate-200 bg-slate-50 animate-pulse" />)}
             </div>
         </div>
     );
