@@ -8,6 +8,7 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import MathPreview from "@/components/MathPreview";
+import { shortId, shortDate } from "@/lib/problemIds";
 import { Problem } from "../types";
 
 interface LadderSplitViewProps {
@@ -116,8 +117,11 @@ export function LadderSplitView({ units, problems, onEdit, onDelete }: LadderSpl
                                         ? "bg-slate-100 border-slate-900"
                                         : "border-transparent hover:bg-slate-50"}`}
                                 >
-                                    <div className="truncate text-sm font-medium text-slate-900" title={u.title}>
-                                        {members.length > 1 ? ladderName(u.title) : u.title}
+                                    <div className="flex items-baseline justify-between gap-2">
+                                        <span className="truncate text-sm font-medium text-slate-900" title={u.title}>
+                                            {members.length > 1 ? ladderName(u.title) : u.title}
+                                        </span>
+                                        <span className="shrink-0 font-mono text-[10px] text-slate-400" title={`Problem ID ${u.id}`}>#{shortId(u.id)}</span>
                                     </div>
                                     <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
                                         <span>{members.length > 1 ? `${members.length} problems` : "Single problem"}</span>
@@ -128,6 +132,7 @@ export function LadderSplitView({ units, problems, onEdit, onDelete }: LadderSpl
                                         {hid > 0 && <span className="text-slate-700">· {hid} hidden</span>}
                                         {fl > 0 && <span className="text-amber-700">· ⚠ {fl}</span>}
                                     </div>
+                                    <div className="mt-0.5 text-[11px] text-slate-400">Added {shortDate(u.createdAt)}</div>
                                 </button>
                             </li>
                         );
@@ -143,6 +148,11 @@ export function LadderSplitView({ units, problems, onEdit, onDelete }: LadderSpl
                             <h3 className="text-lg font-semibold text-slate-900 truncate" title={selected.title}>
                                 {steps.length > 0 ? ladderName(selected.title) : selected.title}
                             </h3>
+                            <p className="text-xs text-slate-500">
+                                <span className="font-mono" title={`Problem ID of the ${steps.length > 0 ? "Challenge" : "problem"}: ${selected.id}`}>#{shortId(selected.id)}</span>
+                                {" · "}Added {shortDate(selected.createdAt)}
+                                {selected.updatedAt && shortDate(selected.updatedAt) !== shortDate(selected.createdAt) ? ` · Updated ${shortDate(selected.updatedAt)}` : ""}
+                            </p>
                             <p className="text-xs text-slate-500 truncate" title={selected.category || ""}>
                                 {[steps.length > 0 ? `Ladder · ${climb.length} problems` : "Single problem", selected.source, selected.category]
                                     .filter(Boolean).join(" · ")}
@@ -181,6 +191,7 @@ export function LadderSplitView({ units, problems, onEdit, onDelete }: LadderSpl
                                         <Badge variant="outline" className={`${chip} ${r.cls} shrink-0`}>{r.text}</Badge>
                                         {flagged(p) && <Badge variant="outline" className={`${chip} bg-amber-50 text-amber-800 border-amber-200 shrink-0`}>⚠ {p.autoStatus}</Badge>}
                                         {p.isHidden && <Badge variant="outline" className={`${chip} bg-slate-200 text-slate-700 border-slate-300 shrink-0`}>Hidden</Badge>}
+                                        <span className="shrink-0 font-mono text-[10px] text-slate-400" title={`Problem ID ${p.id} · added ${shortDate(p.createdAt)}`}>#{shortId(p.id)}</span>
                                     </div>
                                     <div className="flex items-center gap-1 shrink-0">
                                         <Button variant="ghost" size="sm" onClick={() => onEdit(p)}>Edit</Button>

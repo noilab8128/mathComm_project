@@ -92,13 +92,26 @@ async function allRows<T>(make: () => any): Promise<T[]> {
     }
 }
 
+/** The UUID range that starts with a typed ID prefix ("#3f2a9c1d", at least 4 hex digits), or null */
+function idPrefixRange(text: string): [string, string] | null {
+    const hex = text.trim().replace(/^#/, "").replace(/-/g, "").toLowerCase();
+    if (!/^[0-9a-f]{4,32}$/.test(hex)) return null;
+    const fmt = (h: string) => `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+    return [fmt(hex.padEnd(32, "0")), fmt(hex.padEnd(32, "f"))];
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function withFilters(query: any, q: ProblemListQuery, difficulty = q.difficulty) {
     if (difficulty) query = query.in("difficulty", difficulty);
     if (q.category) query = query.ilike("category_path", `%${q.category}%`);
     if (q.isGenerated !== undefined) query = query.eq("is_generated", q.isGenerated);
     if (q.isReviewed !== undefined) query = query.eq("is_reviewed", q.isReviewed);
-    if (q.search) query = query.or(`title.ilike.%${q.search}%,content.ilike.%${q.search}%`);
+    if (q.search) {
+        const parts = [`title.ilike.%${q.search}%`, `content.ilike.%${q.search}%`];
+        const range = idPrefixRange(q.search);
+        if (range) parts.push(`and(id.gte.${range[0]},id.lte.${range[1]})`);
+        query = query.or(parts.join(","));
+    }
     return query;
 }
 

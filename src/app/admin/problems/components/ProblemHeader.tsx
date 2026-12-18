@@ -3,7 +3,6 @@
 import React from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 import { Download, Database, RefreshCw } from "lucide-react";
 
 interface ProblemHeaderProps {
@@ -25,19 +24,19 @@ export function ProblemHeader({
 }: ProblemHeaderProps) {
     return (
         <>
-            <header className="flex items-start justify-between">
-                <div>
-                    <h1 className="text-2xl font-bold text-slate-800">Problem Content Management</h1>
+            {/* One line: the top bar already names the page, so no large title here */}
+            <header className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-3">
                     <p className="text-sm text-slate-500">Create, edit, and manage math problems</p>
                     {/* DB Connection Status */}
-                    <div className="mt-2 flex items-center gap-2">
+                    <div className="flex items-center gap-2">
                         {isLoadingFromDb ? (
                             <Badge variant="outline" className="gap-1">
                                 <RefreshCw className="h-3 w-3 animate-spin" />
                                 Loading from DB...
                             </Badge>
                         ) : isDbConnected ? (
-                            <Badge className="gap-1 bg-green-600">
+                            <Badge className="gap-1 bg-green-600 text-[10px]">
                                 <Database className="h-3 w-3" />
                                 Connected to Supabase
                             </Badge>
@@ -84,7 +83,6 @@ export function ProblemHeader({
                     </Button>
                 </div>
             </header>
-            <Separator />
         </>
     );
 }

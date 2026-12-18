@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Loader2, Search, AlertTriangle, CheckCircle2, Clock, XCircle, MessageSquare, RefreshCw } from "lucide-react";
 import { AUTO_STYLE, REVIEW_STYLE, DECISION_LABEL } from "./styles";
+import { Pagination } from "@/components/admin/Pagination";
+import { shortId, shortDate } from "@/lib/problemIds";
 
 // Problem reviews: list. Admins and reviewers. Plan: Archive/docs/PROBLEM_VERIFICATION_PLAN_v2.md §6.
 
@@ -26,6 +28,7 @@ interface ReviewRow {
     requiredApprovals: number;
     myDecision: string | null;
     visible: boolean | null; // students can see it (null: could not be checked)
+    createdAt: string | null;
 }
 
 const FILTERS = [
@@ -125,7 +128,7 @@ function AutoCheck({ onFinished }: { onFinished: () => void }) {
     const running = waiting || (state?.run && state.run.status !== "completed");
     return (
         <>
-            <span className="text-sm text-slate-500">Last automatic check: {when(state?.lastCheckedAt ?? null)}</span>
+            <span className="text-xs text-slate-500">Saved: {when(state?.lastCheckedAt ?? null)}</span>
                 {state?.configured ? (
                     <button onClick={start} disabled={!!running} className={`${TOOL_BUTTON} disabled:opacity-60`}>
                         {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
@@ -184,11 +187,11 @@ function Automation() {
 
     if (!state?.configured) return null;
     return (
-        <div className="rounded-md border border-slate-200 bg-white">
+        <div className="space-y-1">
             {state.workflows.map((w) => (
-                <div key={w.key} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-100 px-3 py-2 last:border-b-0 text-sm">
-                    <span className="font-medium text-slate-900 min-w-48">{w.name}</span>
-                    <span className="text-slate-500 min-w-44">{w.schedule}</span>
+                <div key={w.key} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+                    <span className="font-medium text-slate-800 w-40 whitespace-nowrap">{w.name}</span>
+                    <span className="text-slate-500 w-32">{w.schedule}</span>
                     {/* One control that shows the state: a switch for admins, a read-only label for reviewers */}
                     {state.canChange ? (
                         <button
@@ -201,22 +204,22 @@ function Automation() {
                             disabled={busy !== null}
                             className="inline-flex items-center gap-2 disabled:opacity-60"
                         >
-                            <span className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${w.enabled ? "bg-emerald-500" : "bg-slate-300"}`}>
-                                <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${w.enabled ? "translate-x-5" : "translate-x-0.5"}`} />
+                            <span className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${w.enabled ? "bg-emerald-500" : "bg-slate-300"}`}>
+                                <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${w.enabled ? "translate-x-4" : "translate-x-0.5"}`} />
                             </span>
-                            <span className={`w-10 text-left text-sm font-semibold ${w.enabled ? "text-emerald-700" : "text-slate-500"}`}>
+                            <span className={`w-8 text-left text-xs font-semibold ${w.enabled ? "text-emerald-700" : "text-slate-500"}`}>
                                 {busy === w.key ? <Loader2 className="w-4 h-4 animate-spin" /> : w.enabled ? "ON" : "OFF"}
                             </span>
                         </button>
                     ) : (
-                        <Badge className={w.enabled ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-700"}>
+                        <Badge className={`text-[10px] ${w.enabled ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-700"}`}>
                             {w.enabled ? "ON" : "OFF"}
                         </Badge>
                     )}
                     {w.state === "disabled_inactivity" && (
                         <span className="text-xs text-amber-700">GitHub turned it off after a long time without activity</span>
                     )}
-                    <span className="text-xs text-slate-500">
+                    <span className="text-slate-500">
                         Last run: {w.run ? (
                             <a href={w.run.url} target="_blank" rel="noreferrer" className="underline">
                                 {new Date(w.run.createdAt).toLocaleString()} · {w.run.status === "completed" ? w.run.conclusion : w.run.status}
@@ -225,7 +228,7 @@ function Automation() {
                     </span>
                 </div>
             ))}
-            {message && <p className="px-3 py-2 text-xs text-red-700">{message}</p>}
+            {message && <p className="text-xs text-red-700">{message}</p>}
         </div>
     );
 }
@@ -266,6 +269,8 @@ export default function ReviewListPage() {
     const [bulkRead, setBulkRead] = useState(false);
     const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
     const [bulkResults, setBulkResults] = useState<BulkOutcome[] | null>(null);
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(50);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -292,14 +297,22 @@ export default function ReviewListPage() {
             .filter((r) => matches(r, filter))
             .filter((r) => !onlyMine || !r.myDecision)
             .filter((r) => source === "all" || (r.source || "(no source)") === source)
-            .filter((r) => !q || r.title.toLowerCase().includes(q))
+            // Title, or the problem's ID: the short form shown in the list (#3f2a9c1d) or the full one
+            .filter((r) => !q || r.title.toLowerCase().includes(q) || r.id.toLowerCase().startsWith(q.replace(/^#/, "")))
             .sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
     }, [rows, filter, onlyMine, source, query]);
 
-    // A changed filter or reload starts a new selection, so nothing hidden from view stays selected.
-    useEffect(() => { setSelected(new Set()); setConfirming(false); }, [rows, filter, onlyMine, source, query]);
+    // A changed filter starts at page 1; a list that shrank keeps a page that exists.
+    useEffect(() => { setPage(1); }, [filter, onlyMine, source, query, pageSize]);
+    const pages = Math.max(1, Math.ceil(shown.length / pageSize));
+    const current = Math.min(page, pages);
+    const pageRows = useMemo(() => shown.slice((current - 1) * pageSize, current * pageSize), [shown, current, pageSize]);
 
-    const eligibleShown = useMemo(() => shown.filter(bulkEligible), [shown]);
+    // A changed filter, page or reload starts a new selection, so nothing hidden from view stays selected.
+    useEffect(() => { setSelected(new Set()); setConfirming(false); }, [rows, filter, onlyMine, source, query, current, pageSize]);
+
+    // Bulk selection covers the problems on this page (the ones the reviewer can see and read)
+    const eligibleShown = useMemo(() => pageRows.filter(bulkEligible), [pageRows]);
     const allEligibleSelected = eligibleShown.length > 0 && eligibleShown.every((r) => selected.has(r.id));
     const toggle = (id: string) => setSelected((prev) => {
         const next = new Set(prev);
@@ -340,35 +353,34 @@ export default function ReviewListPage() {
     };
 
     return (
-        <div className="space-y-6">
-            <div className="space-y-3">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight text-slate-900">Problem reviews</h1>
-                    <p className="text-sm text-slate-500 mt-1">
-                        Automatic checks first, then reviewers approve. A problem needs its required number of approvals
-                        on its current content. Every review is kept.
-                    </p>
-                </div>
+        <div className="space-y-4">
+            {/* Compact top: title and refresh on one line, the automatic checks in one small panel */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-slate-500">
+                    Automatic checks first, then reviewers approve. Every review is kept.
+                </p>
+                <button onClick={load} className={TOOL_BUTTON}>
+                    <RefreshCw className="w-4 h-4" /> Refresh list
+                </button>
+            </div>
+            <div className="rounded-md border border-slate-200 bg-white px-3 py-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
                 <Automation />
-                <Link href="/admin/reviews/history" className="inline-flex text-sm text-slate-600 underline hover:text-slate-900">
-                    Automatic check history
-                </Link>
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2">
                     <AutoCheck onFinished={load} />
-                    <button onClick={load} className={TOOL_BUTTON}>
-                        <RefreshCw className="w-4 h-4" /> Refresh list
-                    </button>
+                    <Link href="/admin/reviews/history" className="text-xs text-slate-600 underline hover:text-slate-900">
+                        History
+                    </Link>
                 </div>
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1">
                 {FILTERS.map((f) => (
                     <button
                         key={f.key}
                         type="button"
                         aria-pressed={filter === f.key}
                         onClick={() => setFilter(f.key)}
-                        className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${filter === f.key
+                        className={`px-2 py-1 rounded-full text-xs border transition-colors ${filter === f.key
                             ? "bg-slate-900 text-white border-slate-900"
                             : "bg-white text-slate-700 border-slate-200 hover:border-slate-400"}`}
                     >
@@ -380,13 +392,14 @@ export default function ReviewListPage() {
             <div className="flex flex-wrap items-center gap-3">
                 <div className="relative w-full sm:w-72">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                    <Input id="review-search" placeholder="Search titles" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-9" />
+                    <Input id="review-search" aria-label="Search by title or ID" placeholder="Search title or ID (#3f2a9c1d)" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-9 h-9" />
                 </div>
                 <select
                     id="review-source"
                     value={source}
                     onChange={(e) => setSource(e.target.value)}
-                    className="h-10 rounded-md border border-slate-200 bg-white px-3 text-sm"
+                    aria-label="Source"
+                    className="h-9 rounded-md border border-slate-200 bg-white px-3 text-sm"
                 >
                     <option value="all">All sources</option>
                     {sources.map((s) => <option key={s} value={s}>{s}</option>)}
@@ -485,9 +498,9 @@ export default function ReviewListPage() {
                             <TableRow><TableCell colSpan={6} className="py-10 text-center text-slate-500">
                                 <Loader2 className="inline w-5 h-5 animate-spin mr-2" /> Loading…
                             </TableCell></TableRow>
-                        ) : shown.length === 0 ? (
+                        ) : pageRows.length === 0 ? (
                             <TableRow><TableCell colSpan={6} className="py-10 text-center text-slate-500">No problems here.</TableCell></TableRow>
-                        ) : shown.map((r) => (
+                        ) : pageRows.map((r) => (
                             <TableRow key={r.id} className={selected.has(r.id) ? "bg-emerald-50/50" : undefined}>
                                 <TableCell className="w-10">
                                     <input type="checkbox" aria-label={`Select ${r.title}`}
@@ -499,7 +512,11 @@ export default function ReviewListPage() {
                                     {r.visible === false && (
                                         <Badge variant="secondary" className="ml-2 text-xs bg-slate-200 text-slate-700" title="Students cannot see this problem until it is approved.">Hidden</Badge>
                                     )}
-                                    <div className="text-xs text-slate-500 mt-0.5">{r.source || "No source"}{r.visible ? " · visible to students" : ""}</div>
+                                    <div className="text-xs text-slate-500 mt-0.5 truncate">
+                                        <span className="font-mono text-slate-400" title={`Problem ID ${r.id}`}>#{shortId(r.id)}</span>
+                                        {" · "}{r.source || "No source"}
+                                        {r.createdAt ? ` · added ${shortDate(r.createdAt)}` : ""}
+                                    </div>
                                 </TableCell>
                                 <TableCell className="text-sm text-slate-600 whitespace-nowrap">{r.label || "-"}</TableCell>
                                 <TableCell>
@@ -526,7 +543,20 @@ export default function ReviewListPage() {
                     </TableBody>
                 </Table>
             </div>
-            {!loading && <p className="text-xs text-slate-500">{shown.length} of {rows.length} problems</p>}
+            {!loading && (
+                <div className="rounded-lg border border-slate-200 overflow-hidden">
+                    <Pagination
+                        id="review-page"
+                        currentPage={current}
+                        pageSize={pageSize}
+                        totalCount={shown.length}
+                        totalPages={pages}
+                        onPageChange={setPage}
+                        onPageSizeChange={setPageSize}
+                        itemLabel={`problems (${rows.length} in all)`}
+                    />
+                </div>
+            )}
         </div>
     );
 }
