@@ -1,172 +1,167 @@
 "use client";
+// One Community post (rewritten 2026-12-19): linked problem card, hidden until revealed for readers who have not
+// solved that problem, text with math, photos, like, edit and delete, then the comments.
 
-import { useEffect, useState, use } from "react";
+import { use, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useSession } from "next-auth/react";
-import { ArrowLeft, Heart, MessageSquare, Eye, Loader2, Trash2 } from "lucide-react";
+import { ArrowLeft, Heart, Eye, Loader2, Trash2, Pencil, EyeOff, ExternalLink, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
+import MathPreview from "@/components/MathPreview";
 import CommentSection from "@/components/community/CommentSection";
-
-interface PostDetail {
-  id: string;
-  title: string;
-  content: string;
-  category: string;
-  author_id: string;
-  views: number;
-  created_at: string;
-  authorName: string;
-  authorImage?: string;
-  likesCount: number;
-  isLiked: boolean;
-}
+import { mathTextToHtml, postTypeLabel, tagLabel, type PostDetail } from "@/lib/communityShared";
 
 export default function PostDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const resolvedParams = use(params);
+  const { id } = use(params);
   const router = useRouter();
-  const { data: session } = useSession();
-  
   const [post, setPost] = useState<PostDetail | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isLikeLoading, setIsLikeLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState(false);
+  const [liking, setLiking] = useState(false);
+  const [photo, setPhoto] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchPost();
-  }, [resolvedParams.id]);
+    fetch(`/api/community/posts/${id}`)
+      .then(async (r) => {
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.error || "Could not load the post.");
+        setPost(data.post);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : "Could not load the post."));
+  }, [id]);
 
-  const fetchPost = async () => {
+  useEffect(() => {
+    if (!photo) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setPhoto(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [photo]);
+
+  const toggleLike = async () => {
+    if (!post || liking) return;
+    setLiking(true);
     try {
-      const res = await fetch(`/api/community/posts/${resolvedParams.id}`);
-      if (!res.ok) {
-        if (res.status === 404) router.push('/dashboard');
-        throw new Error("Failed to fetch post");
-      }
-      const data = await res.json();
-      setPost(data.post);
-    } catch (error) {
-      console.error(error);
+      const res = await fetch(`/api/community/posts/${id}/like`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) setPost({ ...post, isLiked: data.liked, likesCount: data.likesCount });
     } finally {
-      setIsLoading(false);
+      setLiking(false);
     }
   };
 
-  const handleLike = async () => {
-    if (!session) {
-      alert("Please log in to like this post.");
-      return;
-    }
-    try {
-      setIsLikeLoading(true);
-      const res = await fetch(`/api/community/posts/${resolvedParams.id}/like`, { method: "POST" });
-      if (!res.ok) throw new Error("Failed to toggle like");
-      
-      const { liked } = await res.json();
-      setPost(prev => prev ? {
-        ...prev,
-        isLiked: liked,
-        likesCount: prev.likesCount + (liked ? 1 : -1)
-      } : null);
-    } catch (error) {
-      console.error(error);
-    } finally {
-      setIsLikeLoading(false);
-    }
+  const remove = async () => {
+    if (!post || !confirm("Delete this post? Its photos are deleted too.")) return;
+    const res = await fetch(`/api/community/posts/${id}`, { method: "DELETE" });
+    if (res.ok) router.push("/dashboard?page=community");
+    else alert((await res.json().catch(() => ({}))).error || "Could not delete the post.");
   };
 
-  const handleDelete = async () => {
-    if (!confirm("Are you sure you want to delete this post?")) return;
-    try {
-      const res = await fetch(`/api/community/posts/${resolvedParams.id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to delete post");
-      router.push('/dashboard');
-    } catch (error) {
-      console.error(error);
-      alert("Failed to delete post.");
-    }
-  };
+  if (error) return <div className="py-20 text-center text-sm text-slate-500">{error} <Link href="/dashboard?page=community" className="underline">Back to Community</Link></div>;
+  if (!post) return <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-slate-400" /></div>;
 
-  if (isLoading) {
-    return <div className="flex justify-center items-center h-[50vh]"><Loader2 className="h-8 w-8 animate-spin text-slate-400" /></div>;
-  }
-
-  if (!post) {
-    return <div className="text-center py-12 text-slate-500">Post not found.</div>;
-  }
-
-  const isAuthor = session?.user?.id === post.author_id;
+  const hidden = post.spoiler && !revealed;
 
   return (
-    <div className="max-w-4xl mx-auto py-6 px-4 sm:px-6">
-      <Button 
-        variant="ghost" 
-        className="mb-6 text-slate-500 hover:text-slate-900 pl-0 hover:bg-transparent"
-        onClick={() => router.back()}
-      >
-        <ArrowLeft className="h-4 w-4 mr-2" />
-        Back to Community
-      </Button>
+    <div className="mx-auto max-w-4xl px-4 py-6">
+      <Link href="/dashboard?page=community" className="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">
+        <ArrowLeft className="h-4 w-4" /> Back to Community
+      </Link>
 
-      <div className="bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
+      <article className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="p-6 sm:p-8">
-          <div className="flex items-center justify-between mb-6">
-            <Badge variant="secondary" className="bg-slate-50 text-slate-900 hover:bg-slate-100 capitalize">
-              {post.category}
-            </Badge>
-            {isAuthor && (
-              <Button variant="ghost" size="sm" onClick={handleDelete} className="text-red-500 hover:text-red-600 hover:bg-red-50">
-                <Trash2 className="h-4 w-4 mr-2" /> Delete
-              </Button>
-            )}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge variant="secondary" className="font-normal">{postTypeLabel(post.postType)}</Badge>
+              {post.tags.map((t) => <Badge key={t} variant="outline" className="font-normal">{tagLabel(t)}</Badge>)}
+            </div>
+            <div className="flex items-center gap-1">
+              {post.isMine && !post.deleted && (
+                <Button asChild variant="ghost" size="sm"><Link href={`/dashboard/community/${id}/edit`}><Pencil className="mr-1 h-4 w-4" /> Edit</Link></Button>
+              )}
+              {post.canDelete && (
+                <Button variant="ghost" size="sm" onClick={remove} className="text-red-500 hover:bg-red-50 hover:text-red-600"><Trash2 className="mr-1 h-4 w-4" /> Delete</Button>
+              )}
+            </div>
           </div>
 
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-6 leading-tight">
-            {post.title}
-          </h1>
+          <h1 className="mb-4 text-2xl font-bold leading-tight text-slate-900 sm:text-3xl">{post.title}</h1>
 
-          <div className="flex items-center gap-3 mb-8">
-            <Avatar className="w-10 h-10 border border-slate-200">
-              <AvatarImage src={post.authorImage} />
-              <AvatarFallback className="bg-slate-100 text-slate-600">
-                {post.authorName?.charAt(0) || "U"}
-              </AvatarFallback>
+          <div className="mb-6 flex items-center gap-3">
+            <Avatar className="h-9 w-9 border border-slate-200">
+              <AvatarImage src={post.authorImage || undefined} />
+              <AvatarFallback className="bg-slate-100 text-slate-600">{post.authorName.charAt(0)}</AvatarFallback>
             </Avatar>
             <div>
-              <div className="font-medium text-slate-900">{post.authorName}</div>
-              <div className="text-sm text-slate-500">
-                {new Date(post.created_at).toLocaleString()}
+              <div className="text-sm font-medium text-slate-900">{post.authorName}</div>
+              <div className="text-xs text-slate-500">
+                {new Date(post.createdAt).toLocaleString()}{post.editedAt && <span title={new Date(post.editedAt).toLocaleString()}> · edited</span>}
               </div>
             </div>
           </div>
 
-          <div className="prose max-w-none text-slate-800 whitespace-pre-wrap leading-relaxed">
-            {post.content}
-          </div>
-
-          <Separator className="my-8" />
-
-          <div className="flex items-center gap-6">
-            <button 
-              onClick={handleLike}
-              disabled={isLikeLoading}
-              className={`flex items-center gap-2 transition-colors ${post.isLiked ? 'text-red-500 font-medium' : 'text-slate-500 hover:text-slate-900'}`}
-            >
-              <Heart className={`h-5 w-5 ${post.isLiked ? 'fill-current' : ''}`} />
-              <span>{post.likesCount} {post.likesCount === 1 ? 'Like' : 'Likes'}</span>
-            </button>
-            <div className="flex items-center gap-2 text-slate-500">
-              <Eye className="h-5 w-5" />
-              <span>{post.views} {post.views === 1 ? 'View' : 'Views'}</span>
+          {post.problem && (
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+              <div className="min-w-0">
+                <div className="text-[11px] uppercase tracking-wide text-slate-500">Problem</div>
+                <div className="truncate font-medium text-slate-900">{post.problem.title}</div>
+                <div className="text-xs text-slate-500">{post.problem.difficulty ? `Difficulty ${post.problem.difficulty}` : ""}{post.problem.category ? ` · ${post.problem.category}` : ""}</div>
+              </div>
+              <Button asChild variant="outline" size="sm"><Link href={`/dashboard?problem=${post.problem.id}`}><ExternalLink className="mr-1 h-4 w-4" /> Open problem</Link></Button>
             </div>
+          )}
+
+          {post.deleted ? (
+            <p className="rounded-md bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">This post was deleted. Its comments stay below.</p>
+          ) : hidden ? (
+            <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-10 text-center">
+              <EyeOff className="mx-auto mb-2 h-6 w-6 text-slate-400" />
+              <p className="font-medium text-slate-900">Hidden so it does not spoil the problem</p>
+              <p className="mb-4 text-sm text-slate-500">You have not solved this problem yet. The post and its comments may show the answer.</p>
+              <Button variant="outline" onClick={() => setRevealed(true)}>Show anyway</Button>
+            </div>
+          ) : (
+            <>
+              <div className="text-[15px] leading-relaxed text-slate-800">
+                <MathPreview html={mathTextToHtml(post.content)} />
+              </div>
+              {post.images.length > 0 && (
+                <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {post.images.map((img) => (
+                    <button key={img.path} type="button" onClick={() => setPhoto(img.url)} className="overflow-hidden rounded-md border border-slate-200 bg-slate-50">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={img.url} alt="Photo in the post" className="h-40 w-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          <div className="mt-6 flex items-center gap-5 border-t border-slate-100 pt-4 text-sm">
+            <button type="button" onClick={toggleLike} disabled={liking || post.deleted} aria-pressed={post.isLiked}
+              className={`flex items-center gap-1.5 ${post.isLiked ? "font-medium text-red-500" : "text-slate-500 hover:text-slate-900"}`}>
+              <Heart className={`h-5 w-5 ${post.isLiked ? "fill-current" : ""}`} /> {post.likesCount} {post.likesCount === 1 ? "like" : "likes"}
+            </button>
+            <span className="flex items-center gap-1.5 text-slate-500"><Eye className="h-5 w-5" /> {post.views} {post.views === 1 ? "view" : "views"}</span>
           </div>
         </div>
-        
-        <div className="bg-slate-50/50 px-6 sm:px-8 py-6 border-t border-slate-100">
-          <CommentSection postId={post.id} />
+
+        {!hidden && (
+          <div className="border-t border-slate-100 bg-slate-50/50 px-6 py-6 sm:px-8">
+            <CommentSection postId={post.id} closed={post.deleted} />
+          </div>
+        )}
+      </article>
+
+      {photo && (
+        <div role="dialog" aria-label="Photo" className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4" onClick={() => setPhoto(null)}>
+          <button type="button" aria-label="Close" className="absolute right-4 top-4 rounded-full bg-white/10 p-2 text-white hover:bg-white/20"><X className="h-5 w-5" /></button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photo} alt="Photo in the post" className="max-h-full max-w-full rounded" />
         </div>
-      </div>
+      )}
     </div>
   );
 }

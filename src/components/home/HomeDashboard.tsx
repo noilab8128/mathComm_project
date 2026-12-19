@@ -107,6 +107,19 @@ export default function HomeDashboard() {
     setOpenProblem(p);
   };
 
+  // /dashboard?problem=<id>: the "Open problem" link on a Community post opens that problem once it is loaded
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const id = sp.get("problem");
+    const p = id ? problemsById.get(id) : undefined;
+    if (!p) return;
+    sp.delete("problem");
+    window.history.replaceState(null, "", `${window.location.pathname}${sp.size ? `?${sp}` : ""}`);
+    markStarted(p.id);
+    setOpenProblem(p);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [problemsById]);
+
   const toggleLadderQueue = (ladder: Ladder) => toggleQueue(ladder.root);
 
   const toggleQueue = (p: HomeProblem) => {

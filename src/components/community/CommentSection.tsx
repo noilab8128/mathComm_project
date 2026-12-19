@@ -1,202 +1,195 @@
 "use client";
+// Comments on a Community post (rewritten 2026-12-19). Two levels: comments and their replies. Answering a reply
+// adds it to the same thread with "@name". More than 3 replies fold. Likes, edit and delete; math in the text.
 
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { useSession } from "next-auth/react";
-import { Loader2, Reply } from "lucide-react";
+import { Heart, Loader2, Reply, Pencil, Trash2 } from "lucide-react";
+import MathPreview from "@/components/MathPreview";
+import MathTextEditor from "@/components/community/MathTextEditor";
+import { LIMITS, mathTextToHtml, timeAgo, type CommentItem } from "@/lib/communityShared";
 
-interface Comment {
-  id: string;
-  post_id: string;
-  author_id: string;
-  content: string;
-  parent_id: string | null;
-  created_at: string;
-  authorName: string;
-  authorImage?: string;
+const FOLD_AFTER = 3;
+
+function Composer({ initial = "", placeholder, submitLabel, onSubmit, onCancel }: {
+  initial?: string; placeholder: string; submitLabel: string;
+  onSubmit: (text: string) => Promise<boolean>; onCancel?: () => void;
+}) {
+  const [text, setText] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="space-y-2">
+      <MathTextEditor compact value={text} onChange={setText} rows={3} maxLength={LIMITS.comment} placeholder={placeholder} label={placeholder} />
+      <div className="flex justify-end gap-2">
+        {onCancel && <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={busy}>Cancel</Button>}
+        <Button type="button" size="sm" disabled={busy || !text.trim()} onClick={async () => {
+          setBusy(true);
+          const ok = await onSubmit(text.trim());
+          setBusy(false);
+          if (ok && !initial) setText("");
+        }}>
+          {busy && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}{submitLabel}
+        </Button>
+      </div>
+    </div>
+  );
 }
 
-export default function CommentSection({ postId }: { postId: string }) {
-  const { data: session } = useSession();
-  const [comments, setComments] = useState<Comment[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  
-  const [newComment, setNewComment] = useState("");
-  const [replyingTo, setReplyingTo] = useState<string | null>(null);
-  const [replyContent, setReplyContent] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+export default function CommentSection({ postId, closed = false }: { postId: string; closed?: boolean }) {
+  const [comments, setComments] = useState<CommentItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [sort, setSort] = useState<"oldest" | "top">("oldest");
+  const [replyTo, setReplyTo] = useState<{ thread: string; target: CommentItem } | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
 
-  useEffect(() => {
-    fetchComments();
-  }, [postId]);
-
-  const fetchComments = async () => {
+  const load = useCallback(async () => {
     try {
-      setIsLoading(true);
       const res = await fetch(`/api/community/posts/${postId}/comments`);
-      if (!res.ok) throw new Error("Failed to fetch comments");
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not load comments.");
       setComments(data.comments || []);
-    } catch (error) {
-      console.error(error);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load comments.");
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
+  }, [postId]);
+  useEffect(() => { load(); }, [load]);
+
+  const send = async (url: string, method: string, body?: object) => {
+    const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { alert(data.error || "Something went wrong."); return null; }
+    return data;
   };
 
-  const handleSubmit = async (parentId: string | null, content: string) => {
-    if (!session) {
-      alert("Please log in to comment.");
-      return;
+  const post = async (text: string, parentId: string | null) => {
+    const ok = await send(`/api/community/posts/${postId}/comments`, "POST", { content: text, parentId });
+    if (ok) {
+      if (parentId) setUnfolded((u) => new Set(u).add(replyTo?.thread ?? parentId));
+      setReplyTo(null);
+      await load();
     }
-    if (!content.trim()) return;
-
-    try {
-      setIsSubmitting(true);
-      const res = await fetch(`/api/community/posts/${postId}/comments`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content, parent_id: parentId }),
-      });
-
-      if (!res.ok) throw new Error("Failed to post comment");
-      
-      const { comment } = await res.json();
-      setComments([...comments, comment]);
-      
-      if (parentId) {
-        setReplyingTo(null);
-        setReplyContent("");
-      } else {
-        setNewComment("");
-      }
-    } catch (error) {
-      console.error(error);
-      alert("Failed to post comment");
-    } finally {
-      setIsSubmitting(false);
-    }
+    return !!ok;
+  };
+  const save = async (id: string, text: string) => {
+    const ok = await send(`/api/community/comments/${id}`, "PATCH", { content: text });
+    if (ok) { setEditing(null); await load(); }
+    return !!ok;
+  };
+  const remove = async (c: CommentItem) => {
+    if (!confirm("Delete this comment?")) return;
+    if (await send(`/api/community/comments/${c.id}`, "DELETE")) await load();
+  };
+  const like = async (c: CommentItem) => {
+    const data = await send(`/api/community/comments/${c.id}/like`, "POST");
+    if (data) setComments((cs) => cs.map((x) => (x.id === c.id ? { ...x, isLiked: data.liked, likesCount: data.likesCount } : x)));
   };
 
-  // Build comment tree
-  const rootComments = comments.filter(c => !c.parent_id);
-  const getReplies = (parentId: string) => comments.filter(c => c.parent_id === parentId);
+  const roots = comments.filter((c) => !c.parentId);
+  if (sort === "top") roots.sort((a, b) => b.likesCount - a.likesCount || a.createdAt.localeCompare(b.createdAt));
+  const repliesOf = (id: string) => comments.filter((c) => c.parentId === id);
+  const count = comments.filter((c) => !c.deleted).length;
 
-  if (isLoading) {
-    return <div className="py-8 flex justify-center"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>;
-  }
-
-  const renderComment = (comment: Comment, isReply = false) => {
-    const replies = getReplies(comment.id);
-    const isReplying = replyingTo === comment.id;
-
-    return (
-      <div key={comment.id} className={`flex gap-3 ${isReply ? 'mt-4' : 'mt-6'}`}>
-        <Avatar className="w-8 h-8 shrink-0">
-          <AvatarImage src={comment.authorImage} />
-          <AvatarFallback className="bg-slate-100 text-slate-600 text-xs">
-            {comment.authorName?.charAt(0) || "U"}
-          </AvatarFallback>
-        </Avatar>
-        <div className="flex-1 min-w-0">
-          <div className="bg-slate-50 rounded-lg p-3">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="font-medium text-sm text-slate-900">{comment.authorName}</span>
-              <span className="text-xs text-slate-500">
-                {new Date(comment.created_at).toLocaleDateString()}
-              </span>
-            </div>
-            <p className="text-sm text-slate-800 whitespace-pre-wrap">{comment.content}</p>
-          </div>
-          
-          <div className="mt-1 flex items-center">
-            <button 
-              onClick={() => setReplyingTo(isReplying ? null : comment.id)}
-              className="text-xs text-slate-500 hover:text-slate-900 flex items-center gap-1 font-medium px-2 py-1"
-            >
-              <Reply className="h-3 w-3" />
-              Reply
-            </button>
-          </div>
-
-          {/* Reply Form */}
-          {isReplying && (
-            <div className="mt-3 flex gap-3">
-              <Avatar className="w-8 h-8 shrink-0">
-                <AvatarFallback className="bg-slate-100 text-slate-600 text-xs">Me</AvatarFallback>
-              </Avatar>
-              <div className="flex-1 space-y-2">
-                <Textarea 
-                  placeholder="Write a reply..." 
-                  value={replyContent}
-                  onChange={(e) => setReplyContent(e.target.value)}
-                  className="min-h-[80px] text-sm"
-                />
-                <div className="flex justify-end gap-2">
-                  <Button size="sm" variant="ghost" onClick={() => setReplyingTo(null)}>Cancel</Button>
-                  <Button size="sm" onClick={() => handleSubmit(comment.id, replyContent)} disabled={isSubmitting || !replyContent.trim()}>
-                    {isSubmitting ? <Loader2 className="h-3 w-3 animate-spin mr-2" /> : null}
-                    Post Reply
-                  </Button>
-                </div>
+  const renderOne = (c: CommentItem, thread: string, isReply: boolean) => (
+    <div key={c.id} className={`flex gap-3 ${isReply ? "mt-3" : ""}`}>
+      <Avatar className={isReply ? "h-7 w-7" : "h-8 w-8"}>
+        <AvatarImage src={c.authorImage || undefined} />
+        <AvatarFallback className="bg-slate-200 text-xs text-slate-600">{c.deleted ? "–" : c.authorName.charAt(0)}</AvatarFallback>
+      </Avatar>
+      <div className="min-w-0 flex-1">
+        {c.deleted ? (
+          <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm italic text-slate-500">This comment was deleted.</p>
+        ) : editing === c.id ? (
+          <Composer initial={c.content} placeholder="Edit your comment" submitLabel="Save" onSubmit={(t) => save(c.id, t)} onCancel={() => setEditing(null)} />
+        ) : (
+          <>
+            <div className="rounded-lg border border-slate-100 bg-white px-3 py-2 shadow-sm">
+              <div className="mb-1 flex flex-wrap items-baseline gap-x-2 text-xs">
+                <span className="font-semibold text-slate-900">{c.authorName}</span>
+                <span className="text-slate-500">{timeAgo(c.createdAt)}{c.editedAt ? " · edited" : ""}</span>
+              </div>
+              <div className="text-sm leading-relaxed text-slate-800">
+                {c.replyToName && <span className="mr-1 font-medium text-blue-700">@{c.replyToName}</span>}
+                <MathPreview html={mathTextToHtml(c.content)} className="inline" />
               </div>
             </div>
-          )}
-
-          {/* Nested Replies */}
-          {replies.length > 0 && (
-            <div className="pl-4 border-l-2 border-slate-100 mt-2">
-              {replies.map(reply => renderComment(reply, true))}
+            <div className="mt-1 flex items-center gap-3 pl-1 text-xs text-slate-500">
+              <button type="button" onClick={() => like(c)} aria-pressed={c.isLiked} className={`flex items-center gap-1 ${c.isLiked ? "text-red-500" : "hover:text-slate-900"}`}>
+                <Heart className={`h-3.5 w-3.5 ${c.isLiked ? "fill-current" : ""}`} />{c.likesCount > 0 ? c.likesCount : "Like"}
+              </button>
+              {!closed && (
+                <button type="button" onClick={() => setReplyTo({ thread, target: c })} className="flex items-center gap-1 hover:text-slate-900"><Reply className="h-3.5 w-3.5" />Reply</button>
+              )}
+              {c.isMine && <button type="button" onClick={() => setEditing(c.id)} className="flex items-center gap-1 hover:text-slate-900"><Pencil className="h-3.5 w-3.5" />Edit</button>}
+              {c.canDelete && <button type="button" onClick={() => remove(c)} className="flex items-center gap-1 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" />Delete</button>}
             </div>
-          )}
-        </div>
-      </div>
-    );
-  };
-
-  return (
-    <div className="mt-8">
-      <h3 className="text-lg font-semibold text-slate-900 mb-4">
-        Comments ({comments.length})
-      </h3>
-
-      {/* Main Comment Form */}
-      <div className="flex gap-4 mb-8">
-        <Avatar className="w-10 h-10 shrink-0">
-          <AvatarImage src={session?.user?.image || undefined} />
-          <AvatarFallback className="bg-slate-100 text-slate-900">
-            {session?.user?.name?.charAt(0) || "U"}
-          </AvatarFallback>
-        </Avatar>
-        <div className="flex-1 space-y-2">
-          <Textarea 
-            placeholder="What are your thoughts?" 
-            value={newComment}
-            onChange={(e) => setNewComment(e.target.value)}
-            className="min-h-[100px]"
-          />
-          <div className="flex justify-end">
-            <Button 
-              onClick={() => handleSubmit(null, newComment)} 
-              disabled={isSubmitting || !newComment.trim()}
-              className="bg-slate-900 hover:bg-slate-800 text-white"
-            >
-              {isSubmitting && !replyingTo ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-              Post Comment
-            </Button>
-          </div>
-        </div>
-      </div>
-
-      <div className="space-y-2">
-        {rootComments.length === 0 ? (
-          <p className="text-slate-500 text-center py-4 text-sm">No comments yet. Be the first to share your thoughts!</p>
-        ) : (
-          rootComments.map(c => renderComment(c))
+          </>
         )}
       </div>
     </div>
+  );
+
+  return (
+    <section aria-label="Comments" className="space-y-5">
+      <div className="flex items-center justify-between">
+        <h3 className="text-base font-semibold text-slate-900">Comments ({count})</h3>
+        {roots.length > 1 && (
+          <div className="flex rounded-md border border-slate-200 bg-white p-0.5 text-xs" role="group" aria-label="Sort comments">
+            {(["oldest", "top"] as const).map((s) => (
+              <button key={s} type="button" onClick={() => setSort(s)} aria-pressed={sort === s}
+                className={`rounded px-2 py-0.5 ${sort === s ? "bg-slate-900 text-white" : "text-slate-600"}`}>{s === "oldest" ? "Oldest" : "Most liked"}</button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {closed ? (
+        <p className="text-sm text-slate-500">Comments are closed.</p>
+      ) : (
+        <Composer placeholder="Write a comment… (∑ Math for formulas)" submitLabel="Comment" onSubmit={(t) => post(t, null)} />
+      )}
+
+      {loading ? (
+        <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
+      ) : error ? (
+        <p className="text-sm text-red-600">{error}</p>
+      ) : roots.length === 0 ? (
+        <p className="py-4 text-center text-sm text-slate-500">No comments yet.</p>
+      ) : (
+        <div className="space-y-5">
+          {roots.map((root) => {
+            const replies = repliesOf(root.id);
+            const open = unfolded.has(root.id);
+            const shown = open ? replies : replies.slice(0, FOLD_AFTER);
+            return (
+              <div key={root.id}>
+                {renderOne(root, root.id, false)}
+                {(replies.length > 0 || replyTo?.thread === root.id) && (
+                  <div className="ml-11 border-l-2 border-slate-100 pl-3">
+                    {shown.map((r) => renderOne(r, root.id, true))}
+                    {!open && replies.length > FOLD_AFTER && (
+                      <button type="button" onClick={() => setUnfolded((u) => new Set(u).add(root.id))} className="mt-2 text-xs font-medium text-slate-600 hover:text-slate-900">
+                        Show {replies.length - FOLD_AFTER} more {replies.length - FOLD_AFTER === 1 ? "reply" : "replies"}
+                      </button>
+                    )}
+                    {replyTo?.thread === root.id && (
+                      <div className="mt-3">
+                        <p className="mb-1 text-xs text-slate-500">Replying to <span className="font-medium text-slate-700">@{replyTo.target.authorName}</span></p>
+                        <Composer placeholder="Write a reply…" submitLabel="Reply" onSubmit={(t) => post(t, replyTo.target.id)} onCancel={() => setReplyTo(null)} />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 }

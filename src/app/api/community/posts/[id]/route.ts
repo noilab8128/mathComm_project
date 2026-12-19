@@ -1,95 +1,117 @@
-import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-import { getServerSession } from 'next-auth/next';
-import { authOptions } from '@/lib/auth';
+import { NextResponse } from "next/server";
+import { db, fail, serverError, currentUser, authors, solvedAmong, problemsById, readPostBody } from "@/lib/communityServer";
+import { IMAGE_BUCKET, imageUrl, isPostType, type PostDetail } from "@/lib/communityShared";
 
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+// GET    /api/community/posts/:id   one post (a view counts once per person per day)
+// PATCH  /api/community/posts/:id   edit (author)
+// DELETE /api/community/posts/:id   delete (author or admin); a post with comments is kept as "deleted"
 
-export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const { id } = await params;
-    
-    // 1. Fetch post
-    const { data: post, error: postError } = await supabaseAdmin
-      .from('community_posts')
-      .select('*')
-      .eq('id', id)
-      .single();
+type Params = { params: Promise<{ id: string }> };
 
-    if (postError) throw postError;
+export async function GET(_request: Request, { params }: Params) {
+    try {
+        const me = await currentUser();
+        if (!me) return fail(401, "Please sign in.");
+        const { id } = await params;
+        const { data: post, error } = await db.from("community_posts").select("*").eq("id", id).maybeSingle();
+        if (error) throw error;
+        if (!post) return fail(404, "This post does not exist.");
 
-    // 2. Fetch author
-    const { data: author } = await supabaseAdmin
-      .schema('next_auth')
-      .from('users')
-      .select('name, image')
-      .eq('id', post.author_id)
-      .single();
+        // One view per person per day
+        const { data: firstView } = await db
+            .from("community_post_views")
+            .upsert([{ post_id: id, user_id: me.userId }], { onConflict: "post_id,user_id,day", ignoreDuplicates: true })
+            .select("post_id");
+        let views = post.views || 0;
+        if (firstView && firstView.length) {
+            views += 1;
+            await db.from("community_posts").update({ views }).eq("id", id);
+        }
 
-    // 3. Increment views
-    await supabaseAdmin
-      .from('community_posts')
-      .update({ views: (post.views || 0) + 1 })
-      .eq('id', id);
-
-    // 4. Fetch likes count & status
-    const session = await getServerSession(authOptions);
-    const { data: likes } = await supabaseAdmin
-      .from('community_likes')
-      .select('user_id')
-      .eq('post_id', id);
-      
-    const userId = session?.user?.id;
-    const isLiked = userId ? likes?.some(l => l.user_id === userId) : false;
-
-    return NextResponse.json({ 
-      post: {
-        ...post,
-        views: (post.views || 0) + 1,
-        authorName: author?.name || 'Unknown',
-        authorImage: author?.image || null,
-        likesCount: likes?.length || 0,
-        isLiked
-      }
-    });
-  } catch (error: any) {
-    console.error('Error fetching post:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
+        const [names, problems, solved, liked] = await Promise.all([
+            authors([post.author_id]),
+            problemsById(post.problem_id ? [post.problem_id] : []),
+            solvedAmong(me.userId, post.problem_id ? [post.problem_id] : []),
+            db.from("community_likes").select("id").eq("post_id", id).eq("user_id", me.userId).maybeSingle(),
+        ]);
+        const deleted = !!post.deleted_at;
+        const isMine = post.author_id === me.userId;
+        const detail: PostDetail = {
+            id: post.id,
+            title: deleted ? "(deleted post)" : post.title,
+            content: deleted ? "" : post.content,
+            postType: isPostType(post.post_type) ? post.post_type : "discussion",
+            tags: post.tags || [],
+            problem: post.problem_id ? problems.get(post.problem_id) ?? null : null,
+            spoiler: !!post.problem_id && !isMine && !solved.has(post.problem_id),
+            images: deleted ? [] : (post.images || []).map((p: string) => ({ path: p, url: imageUrl(p) })),
+            authorId: post.author_id,
+            authorName: names.get(post.author_id)?.name ?? "Member",
+            authorImage: names.get(post.author_id)?.image ?? null,
+            createdAt: post.created_at,
+            editedAt: post.edited_at,
+            views,
+            likesCount: post.likes_count || 0,
+            commentsCount: post.comments_count || 0,
+            isLiked: !!liked.data,
+            isMine,
+            canDelete: !deleted && (isMine || me.isAdmin),
+            deleted,
+        };
+        return NextResponse.json({ post: detail });
+    } catch (e) {
+        return serverError("read", e);
+    }
 }
 
-export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+export async function PATCH(request: Request, { params }: Params) {
+    try {
+        const me = await currentUser();
+        if (!me) return fail(401, "Please sign in.");
+        const { id } = await params;
+        const { data: post } = await db.from("community_posts").select("author_id, problem_id, images, deleted_at").eq("id", id).maybeSingle();
+        if (!post || post.deleted_at) return fail(404, "This post does not exist.");
+        if (post.author_id !== me.userId) return fail(403, "You can edit only your own posts.");
+
+        const parsed = await readPostBody(await request.json().catch(() => null), me.userId, post.problem_id);
+        if ("error" in parsed) return fail(400, parsed.error as string);
+
+        const { error } = await db.from("community_posts").update({ ...parsed.row, edited_at: new Date().toISOString() }).eq("id", id);
+        if (error) throw error;
+
+        // Photos taken out of the post are deleted from storage
+        const removed = ((post.images || []) as string[]).filter((p) => !parsed.row!.images.includes(p));
+        if (removed.length) await db.storage.from(IMAGE_BUCKET).remove(removed);
+        return NextResponse.json({ ok: true });
+    } catch (e) {
+        return serverError("edit", e);
     }
-    const { id } = await params;
+}
 
-    // Verify ownership
-    const { data: post } = await supabaseAdmin
-      .from('community_posts')
-      .select('author_id')
-      .eq('id', id)
-      .single();
+export async function DELETE(_request: Request, { params }: Params) {
+    try {
+        const me = await currentUser();
+        if (!me) return fail(401, "Please sign in.");
+        const { id } = await params;
+        const { data: post } = await db.from("community_posts").select("author_id, images, deleted_at").eq("id", id).maybeSingle();
+        if (!post || post.deleted_at) return fail(404, "This post does not exist.");
+        if (post.author_id !== me.userId && !me.isAdmin) return fail(403, "You can delete only your own posts.");
 
-    if (post?.author_id !== session.user.id) {
-      // Allow admin deletion here if needed
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        const { count } = await db.from("community_comments").select("id", { count: "exact", head: true }).eq("post_id", id);
+        if (count && count > 0) {
+            // Keep the comments readable: the post stays as "deleted" and leaves the list
+            const { error } = await db
+                .from("community_posts")
+                .update({ deleted_at: new Date().toISOString(), title: "(deleted)", content: "", images: [], tags: [] })
+                .eq("id", id);
+            if (error) throw error;
+        } else {
+            const { error } = await db.from("community_posts").delete().eq("id", id);
+            if (error) throw error;
+        }
+        if ((post.images || []).length) await db.storage.from(IMAGE_BUCKET).remove(post.images);
+        return NextResponse.json({ ok: true });
+    } catch (e) {
+        return serverError("delete", e);
     }
-
-    const { error } = await supabaseAdmin
-      .from('community_posts')
-      .delete()
-      .eq('id', id);
-
-    if (error) throw error;
-
-    return NextResponse.json({ success: true });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
 }

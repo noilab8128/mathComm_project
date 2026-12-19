@@ -37,13 +37,20 @@ export default function MathQuestUIMock() {
   const { data: session } = useSession();
   // State to track the currently active page/section
   const [page, setPage] = useState("dashboard");
-  const [communityTab, setCommunityTab] = useState<CommunityTab>("discussions");
+  const [communityTab, setCommunityTab] = useState<CommunityTab>("all");
   const [useNewHome, setUseNewHome] = useState(USE_NEW_HOME);
 
   React.useEffect(() => {
-    const home = new URLSearchParams(window.location.search).get("home");
+    const sp = new URLSearchParams(window.location.search);
+    const home = sp.get("home");
     if (home === "classic") setUseNewHome(false);
     if (home === "new") setUseNewHome(true);
+    // /dashboard?page=community (links back from a Community post)
+    if (sp.get("page") === "community") {
+      setPage("community");
+      sp.delete("page");
+      window.history.replaceState(null, "", `${window.location.pathname}${sp.size ? `?${sp}` : ""}`);
+    }
   }, []);
 
   // Listen for navigation events from child components (like Dashboard)

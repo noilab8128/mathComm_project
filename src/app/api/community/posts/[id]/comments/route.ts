@@ -1,101 +1,89 @@
-import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-import { getServerSession } from 'next-auth/next';
-import { authOptions } from '@/lib/auth';
+import { NextResponse } from "next/server";
+import { db, limits, fail, serverError, currentUser, authors, textField } from "@/lib/communityServer";
+import { LIMITS, type CommentItem } from "@/lib/communityShared";
 
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+// GET  /api/community/posts/:id/comments  -> { comments }  (oldest first; replies carry parentId)
+// POST /api/community/posts/:id/comments  { content, parentId? }
+// Two levels: a reply to a reply is stored under the first comment, with "@name" of the person it answers.
 
-export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const { id: post_id } = await params;
+type Params = { params: Promise<{ id: string }> };
 
-    // Fetch comments
-    const { data: comments, error: commentsError } = await supabaseAdmin
-      .from('community_comments')
-      .select('*')
-      .eq('post_id', post_id)
-      .order('created_at', { ascending: true });
-
-    if (commentsError) throw commentsError;
-
-    // Fetch authors
-    const authorIds = Array.from(new Set(comments.map(c => c.author_id)));
-    let authorMap = new Map();
-    if (authorIds.length > 0) {
-      const { data: authors } = await supabaseAdmin
-        .schema('next_auth')
-        .from('users')
-        .select('id, name, image')
-        .in('id', authorIds);
-      
-      authorMap = new Map(authors?.map(a => [a.id, a]));
+export async function GET(_request: Request, { params }: Params) {
+    try {
+        const me = await currentUser();
+        if (!me) return fail(401, "Please sign in.");
+        const { id } = await params;
+        const { data, error } = await db
+            .from("community_comments")
+            .select("id, parent_id, content, author_id, reply_to_user_id, created_at, edited_at, deleted_at, likes_count")
+            .eq("post_id", id)
+            .order("created_at", { ascending: true })
+            .limit(1000);
+        if (error) throw error;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const rows = (data || []) as Record<string, any>[];
+        const [names, likes] = await Promise.all([
+            authors(rows.flatMap((r) => [r.author_id, r.reply_to_user_id])),
+            rows.length
+                ? db.from("community_comment_likes").select("comment_id").eq("user_id", me.userId).in("comment_id", rows.map((r) => r.id))
+                : Promise.resolve({ data: [] }),
+        ]);
+        const liked = new Set(((likes as { data: { comment_id: string }[] | null }).data || []).map((l) => l.comment_id));
+        const comments: CommentItem[] = rows.map((r) => {
+            const deleted = !!r.deleted_at;
+            return {
+                id: r.id,
+                parentId: r.parent_id,
+                content: deleted ? "" : r.content,
+                authorId: deleted ? "" : r.author_id,
+                authorName: deleted ? "" : names.get(r.author_id)?.name ?? "Member",
+                authorImage: deleted ? null : names.get(r.author_id)?.image ?? null,
+                replyToName: r.reply_to_user_id ? names.get(r.reply_to_user_id)?.name ?? null : null,
+                createdAt: r.created_at,
+                editedAt: r.edited_at,
+                deleted,
+                likesCount: r.likes_count || 0,
+                isLiked: liked.has(r.id),
+                isMine: !deleted && r.author_id === me.userId,
+                canDelete: !deleted && (r.author_id === me.userId || me.isAdmin),
+            };
+        });
+        return NextResponse.json({ comments });
+    } catch (e) {
+        return serverError("comments", e);
     }
-
-    const enrichedComments = comments.map(c => {
-      const author = authorMap.get(c.author_id) || { name: 'Unknown', image: null };
-      return {
-        ...c,
-        authorName: author.name,
-        authorImage: author.image
-      };
-    });
-
-    return NextResponse.json({ comments: enrichedComments });
-  } catch (error: any) {
-    console.error('Error fetching comments:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
 }
 
-export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-    
-    const { id: post_id } = await params;
-    const { content, parent_id } = await request.json();
+export async function POST(request: Request, { params }: Params) {
+    try {
+        const me = await currentUser();
+        if (!me) return fail(401, "Please sign in.");
+        if (!limits.comment.check(me.userId).success) return fail(429, "You are commenting too fast. Please wait a few minutes.");
+        const { id } = await params;
+        const body = await request.json().catch(() => null);
+        const content = textField(body?.content, LIMITS.comment);
+        if (!content) return fail(400, `Write a comment (up to ${LIMITS.comment} characters).`);
 
-    if (!content) {
-      return NextResponse.json({ error: 'Content is required' }, { status: 400 });
-    }
+        const { data: post } = await db.from("community_posts").select("id, deleted_at").eq("id", id).maybeSingle();
+        if (!post) return fail(404, "This post does not exist.");
+        if (post.deleted_at) return fail(403, "This post was deleted; new comments are closed.");
 
-    const { data, error } = await supabaseAdmin
-      .from('community_comments')
-      .insert([
-        {
-          post_id,
-          content,
-          parent_id: parent_id || null,
-          author_id: session.user.id
+        let parentId: string | null = null;
+        let replyTo: string | null = null;
+        if (typeof body?.parentId === "string" && body.parentId) {
+            const { data: parent } = await db.from("community_comments").select("id, post_id, parent_id, author_id").eq("id", body.parentId).maybeSingle();
+            if (!parent || parent.post_id !== id) return fail(400, "That comment does not exist.");
+            parentId = parent.parent_id || parent.id; // never deeper than one reply level
+            replyTo = parent.parent_id ? parent.author_id : null; // "@name" only when answering a reply
         }
-      ])
-      .select()
-      .single();
-
-    if (error) throw error;
-
-    // Fetch newly created comment's author info to return
-    const { data: author } = await supabaseAdmin
-      .schema('next_auth')
-      .from('users')
-      .select('name, image')
-      .eq('id', session.user.id)
-      .single();
-
-    return NextResponse.json({ 
-      comment: {
-        ...data,
-        authorName: author?.name || 'Unknown',
-        authorImage: author?.image || null
-      } 
-    });
-  } catch (error: any) {
-    console.error('Error creating comment:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
+        const { data, error } = await db
+            .from("community_comments")
+            .insert([{ post_id: id, author_id: me.userId, content, parent_id: parentId, reply_to_user_id: replyTo }])
+            .select("id")
+            .single();
+        if (error) throw error;
+        return NextResponse.json({ id: data.id });
+    } catch (e) {
+        return serverError("comment", e);
+    }
 }

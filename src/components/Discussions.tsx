@@ -1,264 +1,143 @@
 "use client";
+// Community post list (rewritten 2026-12-19): search, field tag, sort (latest, popular, unanswered) and pages.
+// Posts linked to a problem the reader has not solved show no preview text ("spoiler").
 
-import { useState, useEffect } from "react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
-import { Textarea } from "@/components/ui/textarea";
-import { useSession } from "next-auth/react";
-import { Loader2, MessageSquare, Heart, Eye } from "lucide-react";
-import Link from "next/link";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Pagination } from "@/components/admin/Pagination";
+import { Loader2, MessageSquare, Heart, Eye, ImageIcon, EyeOff, Plus, Search } from "lucide-react";
+import { FIELD_TAGS, postTypeLabel, tagLabel, timeAgo, type PostSummary } from "@/lib/communityShared";
 
-interface Post {
-  id: string;
-  title: string;
-  content: string;
-  category: string;
-  author_id: string;
-  views: number;
-  created_at: string;
-  authorName: string;
-  authorImage?: string;
-  likesCount: number;
-  commentsCount: number;
-  isLiked: boolean;
-}
+const SORTS = [
+    { key: "latest", label: "Latest" },
+    { key: "popular", label: "Popular" },
+    { key: "unanswered", label: "No comments yet" },
+];
 
-function timeAgo(dateString: string) {
-  const date = new Date(dateString);
-  const now = new Date();
-  const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);
-  
-  const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
-  
-  if (diffInSeconds < 60) return rtf.format(-diffInSeconds, 'second');
-  if (diffInSeconds < 3600) return rtf.format(-Math.floor(diffInSeconds / 60), 'minute');
-  if (diffInSeconds < 86400) return rtf.format(-Math.floor(diffInSeconds / 3600), 'hour');
-  if (diffInSeconds < 2592000) return rtf.format(-Math.floor(diffInSeconds / 86400), 'day');
-  if (diffInSeconds < 31536000) return rtf.format(-Math.floor(diffInSeconds / 2592000), 'month');
-  return rtf.format(-Math.floor(diffInSeconds / 31536000), 'year');
-}
+export default function Discussions({ type, title, description }: { type: string; title: string; description: string }) {
+    const [posts, setPosts] = useState<PostSummary[]>([]);
+    const [total, setTotal] = useState(0);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+    const [query, setQuery] = useState("");
+    const [search, setSearch] = useState("");
+    const [tag, setTag] = useState("");
+    const [sort, setSort] = useState("latest");
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(20);
 
-export default function Discussions({ 
-  category = "discussions", 
-  title = "Discussions", 
-  description = "" 
-}: { 
-  category?: string; 
-  title?: string; 
-  description?: string; 
-}) {
-  const { data: session } = useSession();
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
-  
-  // New Post State
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [newTitle, setNewTitle] = useState("");
-  const [newContent, setNewContent] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
+    const load = useCallback(async () => {
+        setLoading(true);
+        setError(null);
+        try {
+            const sp = new URLSearchParams({ type, sort, page: String(page), pageSize: String(pageSize) });
+            if (search) sp.set("q", search);
+            if (tag) sp.set("tag", tag);
+            const res = await fetch(`/api/community/posts?${sp}`);
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || "Could not load posts.");
+            setPosts(data.posts || []);
+            setTotal(data.total || 0);
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "Could not load posts.");
+        } finally {
+            setLoading(false);
+        }
+    }, [type, sort, page, pageSize, search, tag]);
 
-  useEffect(() => {
-    fetchPosts();
-  }, [category]);
+    useEffect(() => { load(); }, [load]);
+    // A new filter starts at page 1
+    useEffect(() => { setPage(1); }, [type, sort, search, tag, pageSize]);
 
-  const fetchPosts = async () => {
-    try {
-      setIsLoading(true);
-      const res = await fetch(`/api/community/posts?category=${category}`);
-      if (!res.ok) throw new Error("Failed to fetch posts");
-      const data = await res.json();
-      setPosts(data.posts || []);
-    } catch (error) {
-      console.error(error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
-  const handleCreatePost = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!session) {
-      alert("Please log in to post.");
-      return;
-    }
-    if (!newTitle.trim() || !newContent.trim()) {
-      alert("Title and content are required.");
-      return;
-    }
-
-    try {
-      setIsSubmitting(true);
-      const res = await fetch('/api/community/posts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: newTitle,
-          content: newContent,
-          category
-        })
-      });
-
-      if (!res.ok) throw new Error("Failed to create post");
-      
-      setNewTitle("");
-      setNewContent("");
-      setIsDialogOpen(false);
-      await fetchPosts();
-    } catch (error) {
-      console.error(error);
-      alert("Failed to create post. Please try again.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const filteredPosts = posts.filter(post => 
-    post.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    post.content.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
-  return (
-    <Card className="w-full border-slate-200 shadow-sm bg-white">
-      <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 pb-4">
-        <div>
-          <CardTitle className="flex items-center gap-2 text-xl text-slate-800">
-            {title}
-          </CardTitle>
-          {description && (
-            <CardDescription className="mt-1 text-slate-500">
-              {description}
-            </CardDescription>
-          )}
-        </div>
-        <div className="flex gap-2 w-full sm:w-auto">
-          <Input 
-            placeholder="Search..." 
-            className="flex-1 sm:w-64" 
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-          <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-            <DialogTrigger asChild>
-              <Button className="shrink-0 bg-slate-900 text-white hover:bg-slate-800">
-                New Post
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="sm:max-w-[525px] bg-white">
-              <DialogHeader>
-                <DialogTitle>Create New Post</DialogTitle>
-                <DialogDescription>
-                  Share your thoughts, ask a question, or discuss with the community.
-                </DialogDescription>
-              </DialogHeader>
-              <form onSubmit={handleCreatePost} className="space-y-4 mt-4">
-                <div className="space-y-2">
-                  <label htmlFor="title" className="text-sm font-medium text-slate-700">Title</label>
-                  <Input 
-                    id="title"
-                    placeholder="Enter an engaging title" 
-                    value={newTitle}
-                    onChange={(e) => setNewTitle(e.target.value)}
-                    required
-                  />
+    return (
+        <div className="space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                    <h2 className="text-xl font-bold text-slate-900">{title}</h2>
+                    <p className="text-sm text-slate-500">{description}</p>
                 </div>
-                <div className="space-y-2">
-                  <label htmlFor="content" className="text-sm font-medium text-slate-700">Content</label>
-                  <Textarea 
-                    id="content"
-                    placeholder="Write your content here..." 
-                    rows={6}
-                    value={newContent}
-                    onChange={(e) => setNewContent(e.target.value)}
-                    required
-                  />
+                <Button asChild>
+                    <Link href={`/dashboard/community/new${type !== "all" ? `?type=${type}` : ""}`}><Plus className="mr-1 h-4 w-4" /> New post</Link>
+                </Button>
+            </div>
+
+            <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); setSearch(query.trim()); }}>
+                <div className="relative min-w-56 flex-1">
+                    <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+                    <Input aria-label="Search posts" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search titles and text" className="pl-8" />
                 </div>
-                <div className="flex justify-end gap-2 pt-2">
-                  <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
-                    Cancel
-                  </Button>
-                  <Button type="submit" disabled={isSubmitting} className="bg-slate-900 text-white hover:bg-slate-800">
-                    {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                    Post
-                  </Button>
+                <select aria-label="Field" value={tag} onChange={(e) => setTag(e.target.value)} className="h-9 rounded-md border border-slate-200 bg-white px-2 text-sm">
+                    <option value="">All fields</option>
+                    {FIELD_TAGS.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+                </select>
+                <div className="flex rounded-md border border-slate-200 bg-white p-0.5" role="group" aria-label="Sort">
+                    {SORTS.map((s) => (
+                        <button key={s.key} type="button" onClick={() => setSort(s.key)} aria-pressed={sort === s.key}
+                            className={`rounded px-2.5 py-1 text-xs ${sort === s.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-50"}`}>{s.label}</button>
+                    ))}
                 </div>
-              </form>
-            </DialogContent>
-          </Dialog>
-        </div>
-      </CardHeader>
-      <CardContent className="p-0">
-        {isLoading ? (
-          <div className="flex justify-center p-8">
-            <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
-          </div>
-        ) : filteredPosts.length === 0 ? (
-          <div className="text-center p-8 text-slate-500">
-            No posts found. Be the first to start a conversation!
-          </div>
-        ) : (
-          <div className="divide-y divide-slate-100">
-            {filteredPosts.map((post) => (
-              <Link key={post.id} href={`/dashboard/community/${post.id}`} className="block hover:bg-slate-50 transition-colors p-5">
-                <div className="flex items-start gap-4">
-                  <Avatar className="w-10 h-10 border border-slate-200 shrink-0">
-                    <AvatarImage src={post.authorImage} />
-                    <AvatarFallback className="bg-slate-100 text-slate-600">
-                      {post.authorName?.charAt(0) || "U"}
-                    </AvatarFallback>
-                  </Avatar>
-                  
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 mb-1">
-                      <h3 className="font-semibold text-lg text-slate-900 truncate">
-                        {post.title}
-                      </h3>
-                      <span className="text-xs text-slate-400 shrink-0">
-                        {timeAgo(post.created_at)}
-                      </span>
+                {search && <button type="button" onClick={() => { setQuery(""); setSearch(""); }} className="text-xs text-slate-500 underline">Clear search</button>}
+            </form>
+
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                {loading ? (
+                    <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>
+                ) : error ? (
+                    <p className="py-16 text-center text-sm text-red-600">{error}</p>
+                ) : posts.length === 0 ? (
+                    <div className="py-16 text-center text-sm text-slate-500">
+                        {search || tag ? "No posts match." : "No posts yet. Start the first one."}
                     </div>
-                    
-                    <p className="text-sm text-slate-600 mb-3 line-clamp-2">
-                      {post.content}
-                    </p>
-                    
-                    <div className="flex items-center gap-4 text-sm text-slate-500">
-                      <div className="flex items-center gap-1 font-medium">
-                        <span className="text-slate-700">{post.authorName}</span>
-                      </div>
-                      <Separator orientation="vertical" className="h-3" />
-                      <div className="flex items-center gap-1">
-                        <Heart className={`h-4 w-4 ${post.isLiked ? 'fill-red-500 text-red-500' : ''}`} />
-                        <span>{post.likesCount}</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <MessageSquare className="h-4 w-4" />
-                        <span>{post.commentsCount}</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Eye className="h-4 w-4" />
-                        <span>{post.views || 0}</span>
-                      </div>
+                ) : (
+                    <ul className="divide-y divide-slate-100">
+                        {posts.map((post) => (
+                            <li key={post.id}>
+                                <Link href={`/dashboard/community/${post.id}`} className="block p-4 transition-colors hover:bg-slate-50 sm:p-5">
+                                    <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                                        {type === "all" && <Badge variant="secondary" className="text-[11px] font-normal">{postTypeLabel(post.postType)}</Badge>}
+                                        {post.tags.map((t) => <Badge key={t} variant="outline" className="text-[11px] font-normal">{tagLabel(t)}</Badge>)}
+                                        {post.problem && <span className="truncate text-xs text-slate-500">· {post.problem.title}</span>}
+                                    </div>
+                                    <h3 className="mb-1 line-clamp-2 font-semibold text-slate-900">{post.title}</h3>
+                                    {post.spoiler ? (
+                                        <p className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500"><EyeOff className="h-3.5 w-3.5" /> Hidden until you solve the problem (you can still open it)</p>
+                                    ) : post.excerpt ? (
+                                        <p className="mb-3 line-clamp-2 text-sm text-slate-600">{post.excerpt}</p>
+                                    ) : null}
+                                    <div className="flex items-center justify-between text-xs text-slate-500">
+                                        <div className="flex min-w-0 items-center gap-2">
+                                            <Avatar className="h-5 w-5">
+                                                <AvatarImage src={post.authorImage || undefined} />
+                                                <AvatarFallback className="text-[10px]">{post.authorName.charAt(0)}</AvatarFallback>
+                                            </Avatar>
+                                            <span className="truncate font-medium text-slate-700">{post.authorName}</span>
+                                            <span>· {timeAgo(post.createdAt)}</span>
+                                        </div>
+                                        <div className="flex shrink-0 items-center gap-3">
+                                            {post.imageCount > 0 && <span className="flex items-center gap-1"><ImageIcon className="h-3.5 w-3.5" />{post.imageCount}</span>}
+                                            <span className="flex items-center gap-1"><Eye className="h-3.5 w-3.5" />{post.views}</span>
+                                            <span className={`flex items-center gap-1 ${post.isLiked ? "text-red-500" : ""}`}><Heart className={`h-3.5 w-3.5 ${post.isLiked ? "fill-current" : ""}`} />{post.likesCount}</span>
+                                            <span className="flex items-center gap-1"><MessageSquare className="h-3.5 w-3.5" />{post.commentsCount}</span>
+                                        </div>
+                                    </div>
+                                </Link>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {total > 0 && (
+                    <div className="border-t border-slate-100 px-3 py-2">
+                        <Pagination currentPage={page} pageSize={pageSize} totalCount={total} totalPages={totalPages} disabled={loading}
+                            onPageChange={setPage} onPageSizeChange={setPageSize} itemLabel="posts" id="community-page" />
                     </div>
-                  </div>
-                </div>
-              </Link>
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
+                )}
+            </div>
+        </div>
+    );
 }

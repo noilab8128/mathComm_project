@@ -32,7 +32,8 @@ so $n = 3$ (because $n \\ge 0$).
 Fractions and matrices work the same way: $\\frac{3}{8}$ and $\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}$.
 `;
 
-export default function LatexHelp({ onInsert }: { onInsert: (example: string) => void }) {
+// `answerNote`: the line about the Answer box belongs to the problem window only (Community turns it off).
+export default function LatexHelp({ onInsert, answerNote = true }: { onInsert: (example: string) => void; answerNote?: boolean }) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -71,11 +72,11 @@ export default function LatexHelp({ onInsert }: { onInsert: (example: string) =>
               ))}
             </tbody>
           </table>
-          <p className="mt-3 leading-relaxed text-slate-600">
+          {answerNote && <p className="mt-3 leading-relaxed text-slate-600">
             Type the final number in the <span className="font-medium text-slate-900">Answer</span> box, for example{" "}
             <code className="font-mono text-[12px]">42</code>, <code className="font-mono text-[12px]">-3</code> or{" "}
             <code className="font-mono text-[12px]">3/8</code>.
-          </p>
+          </p>}
           <Button
             type="button"
             variant="outline"
