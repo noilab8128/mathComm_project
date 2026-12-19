@@ -54,6 +54,8 @@ interface ActivityLog {
     description: string;
     created_at: string;
     problem_title?: string;
+    problem_id?: string | null;
+    problem_code?: string | null;
 }
 
 interface UserDetails {
@@ -525,6 +527,14 @@ export default function UsersManagementPage() {
                                                         <div className="text-sm font-medium text-slate-900">
                                                             {log.action_type === "PROBLEM_SOLVED" ? `Solved: ${log.problem_title || "a problem"}` : log.description}
                                                         </div>
+                                                        {log.problem_code && (
+                                                            <div className="text-[11px] text-slate-500 truncate">
+                                                                <a href={`/admin/reviews/${log.problem_id}`} className="font-mono text-slate-400 hover:text-slate-700 hover:underline" title="Open this problem's review page">
+                                                                    {log.problem_code}
+                                                                </a>
+                                                                {log.action_type !== "PROBLEM_SOLVED" && log.problem_title && <span title={log.problem_title}> · {log.problem_title}</span>}
+                                                            </div>
+                                                        )}
                                                         <div className="text-xs text-slate-700">
                                                             {log.xp_change > 0 ? `+${log.xp_change} XP` : log.xp_change < 0 ? `${log.xp_change} XP` : ""}
                                                             {log.rp_change !== 0 ? ` · ${log.rp_change > 0 ? "+" : ""}${log.rp_change} RP` : ""}
