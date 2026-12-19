@@ -26,9 +26,9 @@ interface LadderSplitViewProps {
 }
 
 /**
- * Height that makes the view end at the bottom of the window, so the page itself does not scroll and only the two
- * panes do (each on its own). Measured from the scrolling admin content area; follows window resizes and changes
- * above the view (stats folded, filters wrapping).
+ * Height of the view: at least the height of the visible admin area (2026-12-19: the short "no page scroll" version
+ * showed too little), so the page scrolls a little and then the two panes fill the window, each scrolling on its own.
+ * Measured from the scrolling admin content area; follows window resizes and changes above the view.
  */
 function useFillHeight(ref: React.RefObject<HTMLDivElement | null>) {
     const [height, setHeight] = React.useState<number | null>(null);
@@ -48,7 +48,10 @@ function useFillHeight(ref: React.RefObject<HTMLDivElement | null>) {
                 below += (parseFloat(cs.paddingBottom) || 0) + (parseFloat(cs.borderBottomWidth) || 0) + (parseFloat(cs.marginBottom) || 0);
             }
             below += parseFloat(getComputedStyle(sc).paddingBottom) || 0;
-            setHeight(Math.max(300, Math.floor(sc.clientHeight - top - below)));
+            // At least as tall as the visible area (minus a small gap), so a whole ladder fits once the page is
+            // scrolled down to it; on a tall window it simply fills the space left under the filters
+            const fill = Math.floor(sc.clientHeight - top - below);
+            setHeight(Math.max(fill, Math.floor(sc.clientHeight - below - 32), 420));
         };
         measure();
         const ro = new ResizeObserver(measure);
