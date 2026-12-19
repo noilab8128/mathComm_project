@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { db, fail, serverError, currentUser, authors, solvedAmong, problemsById, readPostBody } from "@/lib/communityServer";
-import { IMAGE_BUCKET, imageUrl, isPostType, type PostDetail } from "@/lib/communityShared";
+import { db, fail, serverError, currentUser, authors, solvedAmong, problemsById, readPostBody, deletePost } from "@/lib/communityServer";
+import { IMAGE_BUCKET, imageUrl, isPostType, isQuestionType, type PostDetail } from "@/lib/communityShared";
 
 // GET    /api/community/posts/:id   one post (a view counts once per person per day)
 // PATCH  /api/community/posts/:id   edit (author)
@@ -16,6 +16,10 @@ export async function GET(_request: Request, { params }: Params) {
         const { data: post, error } = await db.from("community_posts").select("*").eq("id", id).maybeSingle();
         if (error) throw error;
         if (!post) return fail(404, "This post does not exist.");
+        const isMine = post.author_id === me.userId;
+        const hidden = !!post.hidden_at;
+        // A hidden post is shown only to its author and to admins
+        if (hidden && !isMine && !me.isAdmin) return fail(404, "This post was hidden by a moderator.");
 
         // One view per person per day
         const { data: firstView } = await db
@@ -35,12 +39,12 @@ export async function GET(_request: Request, { params }: Params) {
             db.from("community_likes").select("id").eq("post_id", id).eq("user_id", me.userId).maybeSingle(),
         ]);
         const deleted = !!post.deleted_at;
-        const isMine = post.author_id === me.userId;
+        const postType = isPostType(post.post_type) ? post.post_type : "discussion";
         const detail: PostDetail = {
             id: post.id,
             title: deleted ? "(deleted post)" : post.title,
             content: deleted ? "" : post.content,
-            postType: isPostType(post.post_type) ? post.post_type : "discussion",
+            postType,
             tags: post.tags || [],
             problem: post.problem_id ? problems.get(post.problem_id) ?? null : null,
             spoiler: !!post.problem_id && !isMine && !solved.has(post.problem_id),
@@ -57,6 +61,12 @@ export async function GET(_request: Request, { params }: Params) {
             isMine,
             canDelete: !deleted && (isMine || me.isAdmin),
             deleted,
+            solved: !!post.accepted_comment_id,
+            hidden,
+            acceptedCommentId: post.accepted_comment_id ?? null,
+            canAccept: isMine && !deleted && !hidden && isQuestionType(postType),
+            canReport: !isMine && !deleted && !hidden,
+            canModerate: me.isAdmin,
         };
         return NextResponse.json({ post: detail });
     } catch (e) {
@@ -97,19 +107,7 @@ export async function DELETE(_request: Request, { params }: Params) {
         if (!post || post.deleted_at) return fail(404, "This post does not exist.");
         if (post.author_id !== me.userId && !me.isAdmin) return fail(403, "You can delete only your own posts.");
 
-        const { count } = await db.from("community_comments").select("id", { count: "exact", head: true }).eq("post_id", id);
-        if (count && count > 0) {
-            // Keep the comments readable: the post stays as "deleted" and leaves the list
-            const { error } = await db
-                .from("community_posts")
-                .update({ deleted_at: new Date().toISOString(), title: "(deleted)", content: "", images: [], tags: [] })
-                .eq("id", id);
-            if (error) throw error;
-        } else {
-            const { error } = await db.from("community_posts").delete().eq("id", id);
-            if (error) throw error;
-        }
-        if ((post.images || []).length) await db.storage.from(IMAGE_BUCKET).remove(post.images);
+        await deletePost(id, post.images || []);
         return NextResponse.json({ ok: true });
     } catch (e) {
         return serverError("delete", e);

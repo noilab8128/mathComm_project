@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { db, limits, fail, serverError, currentUser, authors, solvedAmong, problemsById, readPostBody } from "@/lib/communityServer";
-import { FIELD_TAGS, LIMITS, isPostType, type PostSummary } from "@/lib/communityShared";
+import { FIELD_TAGS, LIMITS, QUESTION_TYPES, isPostType, type PostSummary } from "@/lib/communityShared";
 
-// GET  /api/community/posts?type=&q=&tag=&sort=latest|popular|unanswered&page=&pageSize=
+// GET  /api/community/posts?type=&q=&tag=&sort=latest|popular|unanswered|unsolved&page=&pageSize=
+//      Hidden posts (moderator or reports) are left out, except for admins.
 // POST /api/community/posts  { title, content, postType, tags, problemId, images }
 
 const PAGE_SIZES = [10, 20, 50, 100];
@@ -21,13 +22,15 @@ export async function GET(request: Request) {
 
         let query = db
             .from("community_posts")
-            .select("id, title, content, post_type, tags, problem_id, images, author_id, created_at, edited_at, views, likes_count, comments_count", { count: "exact" })
+            .select("id, title, content, post_type, tags, problem_id, images, author_id, created_at, edited_at, views, likes_count, comments_count, hidden_at, accepted_comment_id", { count: "exact" })
             .is("deleted_at", null);
+        if (!me.isAdmin) query = query.is("hidden_at", null);
         if (isPostType(type)) query = query.eq("post_type", type);
         if (FIELD_TAGS.some((t) => t.key === tag)) query = query.contains("tags", [tag]);
         if (q) query = query.or(`title.ilike.%${q}%,content.ilike.%${q}%`);
         if (sort === "popular") query = query.order("likes_count", { ascending: false }).order("comments_count", { ascending: false });
         if (sort === "unanswered") query = query.eq("comments_count", 0);
+        if (sort === "unsolved") query = query.in("post_type", [...QUESTION_TYPES]).is("accepted_comment_id", null);
         query = query.order("created_at", { ascending: false }).range((page - 1) * pageSize, page * pageSize - 1);
 
         const { data, error, count } = await query;
@@ -65,6 +68,8 @@ export async function GET(request: Request) {
                 likesCount: r.likes_count || 0,
                 commentsCount: r.comments_count || 0,
                 isLiked: liked.has(r.id),
+                solved: !!r.accepted_comment_id,
+                hidden: !!r.hidden_at,
             };
         });
         return NextResponse.json({ posts, total: count ?? posts.length, page, pageSize });

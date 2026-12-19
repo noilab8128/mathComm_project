@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Menu, Home, Settings, HelpCircle, LogOut, X, Search, Heart, ShieldAlert, ClipboardCheck } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
 import { canReview, isAdminRole } from "@/lib/roles";
+import NotificationBell from "@/components/community/NotificationBell";
 
 const Header = () => {
     const { data: session } = useSession();
@@ -75,6 +76,8 @@ const Header = () => {
                             <Heart className="h-4 w-4" />
                             Support
                         </a>
+
+                        {session?.user && <NotificationBell />}
 
                         {/* Menu Toggle and Dropdown Container */}
                         <div className="relative">

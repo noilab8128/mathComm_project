@@ -1,16 +1,18 @@
 "use client";
 // One Community post (rewritten 2026-12-19): linked problem card, hidden until revealed for readers who have not
 // solved that problem, text with math, photos, like, edit and delete, then the comments.
+// Round 2 (2026-12-20): report, accepted answer ("Solved"), hidden posts (author and admins only), admin hide/show.
 
-import { use, useEffect, useState } from "react";
+import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Heart, Eye, Loader2, Trash2, Pencil, EyeOff, ExternalLink, X } from "lucide-react";
+import { ArrowLeft, Heart, Eye, Loader2, Trash2, Pencil, EyeOff, ExternalLink, X, CheckCircle2, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import MathPreview from "@/components/MathPreview";
 import CommentSection from "@/components/community/CommentSection";
+import ReportButton from "@/components/community/ReportButton";
 import { mathTextToHtml, postTypeLabel, tagLabel, type PostDetail } from "@/lib/communityShared";
 
 export default function PostDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -22,7 +24,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
   const [liking, setLiking] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     fetch(`/api/community/posts/${id}`)
       .then(async (r) => {
         const data = await r.json().catch(() => ({}));
@@ -31,6 +33,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
       })
       .catch((e) => setError(e instanceof Error ? e.message : "Could not load the post."));
   }, [id]);
+  useEffect(() => { load(); }, [load]);
 
   useEffect(() => {
     if (!photo) return;
@@ -58,6 +61,14 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
     else alert((await res.json().catch(() => ({}))).error || "Could not delete the post.");
   };
 
+  const moderate = async (action: "hide" | "unhide") => {
+    if (!post) return;
+    if (action === "hide" && !confirm("Hide this post from everyone but its author and admins?")) return;
+    const res = await fetch("/api/admin/community", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, postId: post.id }) });
+    if (res.ok) load();
+    else alert((await res.json().catch(() => ({}))).error || "Could not change the post.");
+  };
+
   if (error) return <div className="py-20 text-center text-sm text-slate-500">{error} <Link href="/dashboard?page=community" className="underline">Back to Community</Link></div>;
   if (!post) return <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-slate-400" /></div>;
 
@@ -74,17 +85,33 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge variant="secondary" className="font-normal">{postTypeLabel(post.postType)}</Badge>
+              {post.solved && <Badge className="gap-1 bg-emerald-600 font-normal hover:bg-emerald-600"><CheckCircle2 className="h-3 w-3" /> Solved</Badge>}
               {post.tags.map((t) => <Badge key={t} variant="outline" className="font-normal">{tagLabel(t)}</Badge>)}
             </div>
             <div className="flex items-center gap-1">
               {post.isMine && !post.deleted && (
                 <Button asChild variant="ghost" size="sm"><Link href={`/dashboard/community/${id}/edit`}><Pencil className="mr-1 h-4 w-4" /> Edit</Link></Button>
               )}
+              {post.canReport && <ReportButton postId={post.id} />}
+              {post.canModerate && !post.deleted && (
+                <Button variant="ghost" size="sm" onClick={() => moderate(post.hidden ? "unhide" : "hide")} className="text-slate-500">
+                  <ShieldAlert className="mr-1 h-4 w-4" /> {post.hidden ? "Show again" : "Hide"}
+                </Button>
+              )}
               {post.canDelete && (
                 <Button variant="ghost" size="sm" onClick={remove} className="text-red-500 hover:bg-red-50 hover:text-red-600"><Trash2 className="mr-1 h-4 w-4" /> Delete</Button>
               )}
             </div>
           </div>
+
+          {post.hidden && (
+            <p className="mb-4 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+              {post.isMine && !post.canModerate
+                ? "This post is hidden from other people. A moderator hid it, or it was reported; an admin checks it."
+                : "Hidden: only its author and admins can see this post."}
+            </p>
+          )}
 
           <h1 className="mb-4 text-2xl font-bold leading-tight text-slate-900 sm:text-3xl">{post.title}</h1>
 
@@ -150,7 +177,19 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
 
         {!hidden && (
           <div className="border-t border-slate-100 bg-slate-50/50 px-6 py-6 sm:px-8">
-            <CommentSection postId={post.id} closed={post.deleted} />
+            {post.acceptedCommentId && (
+              <a href={`#comment-${post.acceptedCommentId}`} className="mb-4 flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 hover:bg-emerald-100">
+                <CheckCircle2 className="h-4 w-4" /> Solved — go to the accepted answer
+              </a>
+            )}
+            <CommentSection
+              postId={post.id}
+              closed={post.deleted || post.hidden}
+              acceptedCommentId={post.acceptedCommentId}
+              canAccept={post.canAccept}
+              canModerate={post.canModerate}
+              onAcceptedChange={(cid) => setPost({ ...post, acceptedCommentId: cid, solved: !!cid })}
+            />
           </div>
         )}
       </article>

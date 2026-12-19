@@ -6,7 +6,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { isAdminRole } from "@/lib/roles";
 import { rateLimit } from "@/lib/rate-limit";
 import { visibleIds } from "@/lib/visibility";
-import { FIELD_TAGS, LIMITS, isPostType, type LinkedProblem } from "@/lib/communityShared";
+import { FIELD_TAGS, IMAGE_BUCKET, LIMITS, isPostType, type LinkedProblem, type NotificationItem } from "@/lib/communityShared";
 
 export const db = supabaseAdmin;
 
@@ -16,6 +16,7 @@ export const limits = {
     comment: rateLimit({ windowMs: 10 * 60 * 1000, maxRequests: 30 }),
     upload: rateLimit({ windowMs: 10 * 60 * 1000, maxRequests: 20 }),
     like: rateLimit({ windowMs: 60 * 1000, maxRequests: 60 }),
+    report: rateLimit({ windowMs: 10 * 60 * 1000, maxRequests: 10 }),
 };
 
 export function fail(status: number, error: string) {
@@ -121,4 +122,68 @@ export async function readPostBody(body: any, userId: string, keepProblemId: str
         problemId = wanted;
     }
     return { row: { title, content, post_type: body.postType, tags, images: images as string[], problem_id: problemId } };
+}
+
+// Round 2 (2026-12-20) ---------------------------------------------------------------------------------------
+
+/** Adds "someone answered you" messages; never to the person who acted, one per person. Failures are only logged. */
+export async function notify(rows: { userId: string | null | undefined; kind: NotificationItem["kind"]; postId: string; commentId?: string | null; actorId: string | null }[]) {
+    const seen = new Set<string>();
+    const out = [];
+    for (const r of rows) {
+        if (!r.userId || r.userId === r.actorId || seen.has(r.userId)) continue;
+        seen.add(r.userId);
+        out.push({ user_id: r.userId, kind: r.kind, post_id: r.postId, comment_id: r.commentId ?? null, actor_id: r.actorId });
+    }
+    if (!out.length) return;
+    const { error } = await db.from("community_notifications").insert(out);
+    if (error) console.error("Community notify:", error.message);
+}
+
+/** Deletes a post. One with comments stays as "deleted" so its comments remain readable. Photos are removed. */
+export async function deletePost(id: string, images: string[]) {
+    const { count } = await db.from("community_comments").select("id", { count: "exact", head: true }).eq("post_id", id);
+    if (count && count > 0) {
+        const { error } = await db
+            .from("community_posts")
+            .update({ deleted_at: new Date().toISOString(), title: "(deleted)", content: "", images: [], tags: [] })
+            .eq("id", id);
+        if (error) throw error;
+    } else {
+        const { error } = await db.from("community_posts").delete().eq("id", id);
+        if (error) throw error;
+    }
+    if (images.length) await db.storage.from(IMAGE_BUCKET).remove(images);
+}
+
+/** Deletes a comment. One with replies stays as "deleted"; an accepted answer stops being accepted. */
+export async function deleteComment(id: string, parentId: string | null) {
+    await db.from("community_posts").update({ accepted_comment_id: null }).eq("accepted_comment_id", id);
+    const { count } = await db.from("community_comments").select("id", { count: "exact", head: true }).eq("parent_id", id);
+    if (count && count > 0) {
+        const { error } = await db.from("community_comments").update({ deleted_at: new Date().toISOString(), content: "" }).eq("id", id);
+        if (error) throw error;
+        return;
+    }
+    const { error } = await db.from("community_comments").delete().eq("id", id);
+    if (error) throw error;
+    // A deleted first comment whose last reply is now gone has nothing left to show
+    if (parentId) {
+        const { data: parent } = await db.from("community_comments").select("deleted_at").eq("id", parentId).maybeSingle();
+        const { count: left } = await db.from("community_comments").select("id", { count: "exact", head: true }).eq("parent_id", parentId);
+        if (parent?.deleted_at && !left) await db.from("community_comments").delete().eq("id", parentId);
+    }
+}
+
+/** Hides or shows a post or comment; hiding an accepted answer un-accepts it */
+export async function setHidden(target: { postId: string; commentId?: string | null }, hidden: boolean, reason: "moderator" | "reports" = "moderator") {
+    const values = hidden ? { hidden_at: new Date().toISOString(), hidden_reason: reason } : { hidden_at: null, hidden_reason: null };
+    if (target.commentId) {
+        const { error } = await db.from("community_comments").update(values).eq("id", target.commentId);
+        if (error) throw error;
+        if (hidden) await db.from("community_posts").update({ accepted_comment_id: null }).eq("accepted_comment_id", target.commentId);
+    } else {
+        const { error } = await db.from("community_posts").update(values).eq("id", target.postId);
+        if (error) throw error;
+    }
 }

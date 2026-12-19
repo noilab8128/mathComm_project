@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { db, fail, serverError, currentUser, textField } from "@/lib/communityServer";
+import { db, fail, serverError, currentUser, textField, deleteComment } from "@/lib/communityServer";
 import { LIMITS } from "@/lib/communityShared";
 
 // PATCH  /api/community/comments/:id  { content }  edit (author)
@@ -34,20 +34,7 @@ export async function DELETE(_request: Request, { params }: Params) {
         if (!c || c.deleted_at) return fail(404, "This comment does not exist.");
         if (c.author_id !== me.userId && !me.isAdmin) return fail(403, "You can delete only your own comments.");
 
-        const { count } = await db.from("community_comments").select("id", { count: "exact", head: true }).eq("parent_id", id);
-        if (count && count > 0) {
-            const { error } = await db.from("community_comments").update({ deleted_at: new Date().toISOString(), content: "" }).eq("id", id);
-            if (error) throw error;
-        } else {
-            const { error } = await db.from("community_comments").delete().eq("id", id);
-            if (error) throw error;
-            // A deleted first comment whose last reply is now gone has nothing left to show
-            if (c.parent_id) {
-                const { data: parent } = await db.from("community_comments").select("deleted_at").eq("id", c.parent_id).maybeSingle();
-                const { count: left } = await db.from("community_comments").select("id", { count: "exact", head: true }).eq("parent_id", c.parent_id);
-                if (parent?.deleted_at && !left) await db.from("community_comments").delete().eq("id", c.parent_id);
-            }
-        }
+        await deleteComment(id, c.parent_id);
         return NextResponse.json({ ok: true });
     } catch (e) {
         return serverError("comment delete", e);

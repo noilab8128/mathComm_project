@@ -1,13 +1,16 @@
 "use client";
 // Comments on a Community post (rewritten 2026-12-19). Two levels: comments and their replies. Answering a reply
 // adds it to the same thread with "@name". More than 3 replies fold. Likes, edit and delete; math in the text.
+// Round 2 (2026-12-20): the asker accepts one answer (its thread comes first), report, hidden comments, admin hide/show,
+// and a link like #comment-<id> (from a notification) scrolls to that comment.
 
 import { useCallback, useEffect, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Heart, Loader2, Reply, Pencil, Trash2 } from "lucide-react";
+import { Heart, Loader2, Reply, Pencil, Trash2, CheckCircle2, ShieldAlert } from "lucide-react";
 import MathPreview from "@/components/MathPreview";
 import MathTextEditor from "@/components/community/MathTextEditor";
+import ReportButton from "@/components/community/ReportButton";
 import { LIMITS, mathTextToHtml, timeAgo, type CommentItem } from "@/lib/communityShared";
 
 const FOLD_AFTER = 3;
@@ -36,7 +39,10 @@ function Composer({ initial = "", placeholder, submitLabel, onSubmit, onCancel }
   );
 }
 
-export default function CommentSection({ postId, closed = false }: { postId: string; closed?: boolean }) {
+export default function CommentSection({ postId, closed = false, acceptedCommentId = null, canAccept = false, canModerate = false, onAcceptedChange }: {
+  postId: string; closed?: boolean; acceptedCommentId?: string | null; canAccept?: boolean; canModerate?: boolean;
+  onAcceptedChange?: (commentId: string | null) => void;
+}) {
   const [comments, setComments] = useState<CommentItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +50,14 @@ export default function CommentSection({ postId, closed = false }: { postId: str
   const [replyTo, setReplyTo] = useState<{ thread: string; target: CommentItem } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [unfolded, setUnfolded] = useState<Set<string>>(new Set());
+  const [target, setTarget] = useState<string | null>(null);
+  const [hash, setHash] = useState("");
+  useEffect(() => {
+    const read = () => setHash(window.location.hash);
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -59,6 +73,20 @@ export default function CommentSection({ postId, closed = false }: { postId: str
     }
   }, [postId]);
   useEffect(() => { load(); }, [load]);
+
+  // A link to one comment (#comment-<id>, e.g. from a notification): open its thread, scroll there, mark it briefly
+  useEffect(() => {
+    if (loading) return;
+    const m = hash.match(/^#comment-([0-9a-f-]{36})$/);
+    if (!m) return;
+    const c = comments.find((x) => x.id === m[1]);
+    if (!c) return;
+    if (c.parentId) setUnfolded((u) => new Set(u).add(c.parentId!));
+    setTarget(c.id);
+    const t = setTimeout(() => document.getElementById(`comment-${c.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 100);
+    const clear = setTimeout(() => setTarget(null), 3000);
+    return () => { clearTimeout(t); clearTimeout(clear); };
+  }, [loading, comments, hash]);
 
   const send = async (url: string, method: string, body?: object) => {
     const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -85,6 +113,14 @@ export default function CommentSection({ postId, closed = false }: { postId: str
     if (!confirm("Delete this comment?")) return;
     if (await send(`/api/community/comments/${c.id}`, "DELETE")) await load();
   };
+  const accept = async (c: CommentItem | null) => {
+    const data = await send(`/api/community/posts/${postId}/accept`, "POST", { commentId: c?.id ?? null });
+    if (data) onAcceptedChange?.(data.acceptedCommentId ?? null);
+  };
+  const moderate = async (c: CommentItem, action: "hide" | "unhide") => {
+    if (action === "hide" && !confirm("Hide this comment from everyone but its author and admins?")) return;
+    if (await send("/api/admin/community", "POST", { action, postId, commentId: c.id })) await load();
+  };
   const like = async (c: CommentItem) => {
     const data = await send(`/api/community/comments/${c.id}/like`, "POST");
     if (data) setComments((cs) => cs.map((x) => (x.id === c.id ? { ...x, isLiked: data.liked, likesCount: data.likesCount } : x)));
@@ -92,26 +128,42 @@ export default function CommentSection({ postId, closed = false }: { postId: str
 
   const roots = comments.filter((c) => !c.parentId);
   if (sort === "top") roots.sort((a, b) => b.likesCount - a.likesCount || a.createdAt.localeCompare(b.createdAt));
+  // The thread with the accepted answer comes first
+  const accepted = acceptedCommentId ? comments.find((c) => c.id === acceptedCommentId) : undefined;
+  const acceptedThread = accepted ? accepted.parentId || accepted.id : null;
+  if (acceptedThread) roots.sort((a, b) => Number(b.id === acceptedThread) - Number(a.id === acceptedThread));
   const repliesOf = (id: string) => comments.filter((c) => c.parentId === id);
-  const count = comments.filter((c) => !c.deleted).length;
+  const count = comments.filter((c) => !c.deleted && !c.hidden).length;
 
-  const renderOne = (c: CommentItem, thread: string, isReply: boolean) => (
-    <div key={c.id} className={`flex gap-3 ${isReply ? "mt-3" : ""}`}>
+  const renderOne = (c: CommentItem, thread: string, isReply: boolean) => {
+    const isAccepted = c.id === acceptedCommentId;
+    const placeholder = c.deleted ? "This comment was deleted." : c.hidden && !c.content ? "This comment was hidden by a moderator." : null;
+    return (
+    <div key={c.id} id={`comment-${c.id}`} className={`flex scroll-mt-24 gap-3 rounded-lg transition-colors ${isReply ? "mt-3" : ""} ${target === c.id ? "bg-amber-50 ring-2 ring-amber-200" : ""}`}>
       <Avatar className={isReply ? "h-7 w-7" : "h-8 w-8"}>
         <AvatarImage src={c.authorImage || undefined} />
-        <AvatarFallback className="bg-slate-200 text-xs text-slate-600">{c.deleted ? "–" : c.authorName.charAt(0)}</AvatarFallback>
+        <AvatarFallback className="bg-slate-200 text-xs text-slate-600">{placeholder ? "–" : c.authorName.charAt(0)}</AvatarFallback>
       </Avatar>
       <div className="min-w-0 flex-1">
-        {c.deleted ? (
-          <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm italic text-slate-500">This comment was deleted.</p>
+        {placeholder ? (
+          <>
+            <p className="rounded-lg bg-slate-100 px-3 py-2 text-sm italic text-slate-500">{placeholder}</p>
+            {canModerate && c.hidden && (
+              <div className="mt-1 pl-1 text-xs text-slate-500">
+                <button type="button" onClick={() => moderate(c, "unhide")} className="flex items-center gap-1 hover:text-slate-900"><ShieldAlert className="h-3.5 w-3.5" />Show again</button>
+              </div>
+            )}
+          </>
         ) : editing === c.id ? (
           <Composer initial={c.content} placeholder="Edit your comment" submitLabel="Save" onSubmit={(t) => save(c.id, t)} onCancel={() => setEditing(null)} />
         ) : (
           <>
-            <div className="rounded-lg border border-slate-100 bg-white px-3 py-2 shadow-sm">
+            <div className={`rounded-lg border px-3 py-2 shadow-sm ${isAccepted ? "border-emerald-300 bg-emerald-50/40" : "border-slate-100 bg-white"}`}>
               <div className="mb-1 flex flex-wrap items-baseline gap-x-2 text-xs">
                 <span className="font-semibold text-slate-900">{c.authorName}</span>
                 <span className="text-slate-500">{timeAgo(c.createdAt)}{c.editedAt ? " · edited" : ""}</span>
+                {isAccepted && <span className="flex items-center gap-1 font-medium text-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" />Accepted answer</span>}
+                {c.hidden && <span className="font-medium text-amber-700">Hidden from others</span>}
               </div>
               <div className="text-sm leading-relaxed text-slate-800">
                 {c.replyToName && <span className="mr-1 font-medium text-blue-700">@{c.replyToName}</span>}
@@ -126,13 +178,25 @@ export default function CommentSection({ postId, closed = false }: { postId: str
                 <button type="button" onClick={() => setReplyTo({ thread, target: c })} className="flex items-center gap-1 hover:text-slate-900"><Reply className="h-3.5 w-3.5" />Reply</button>
               )}
               {c.isMine && <button type="button" onClick={() => setEditing(c.id)} className="flex items-center gap-1 hover:text-slate-900"><Pencil className="h-3.5 w-3.5" />Edit</button>}
+              {canAccept && !c.isMine && !c.hidden && (
+                isAccepted
+                  ? <button type="button" onClick={() => accept(null)} className="flex items-center gap-1 text-emerald-700 hover:text-emerald-900"><CheckCircle2 className="h-3.5 w-3.5" />Undo accept</button>
+                  : <button type="button" onClick={() => accept(c)} className="flex items-center gap-1 hover:text-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" />Accept answer</button>
+              )}
               {c.canDelete && <button type="button" onClick={() => remove(c)} className="flex items-center gap-1 hover:text-red-600"><Trash2 className="h-3.5 w-3.5" />Delete</button>}
+              {c.canReport && <ReportButton compact postId={postId} commentId={c.id} />}
+              {canModerate && (
+                <button type="button" onClick={() => moderate(c, c.hidden ? "unhide" : "hide")} className="flex items-center gap-1 hover:text-slate-900">
+                  <ShieldAlert className="h-3.5 w-3.5" />{c.hidden ? "Show again" : "Hide"}
+                </button>
+              )}
             </div>
           </>
         )}
       </div>
     </div>
-  );
+    );
+  };
 
   return (
     <section aria-label="Comments" className="space-y-5">

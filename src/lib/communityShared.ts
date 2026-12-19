@@ -1,5 +1,5 @@
-// Community, shared by the browser and the server (2026-12-19, round 1).
-// Post types, field tags, limits and the safe text-to-HTML used for posts and comments.
+// Community, shared by the browser and the server (2026-12-19 round 1; 2026-12-20 round 2: reports, hiding,
+// notifications, accepted answer). Post types, field tags, limits and the safe text-to-HTML for posts and comments.
 
 export const POST_TYPES = [
     { key: "problem", label: "Site problem", hint: "A question about a problem you are solving here" },
@@ -10,6 +10,22 @@ export const POST_TYPES = [
 export type PostType = (typeof POST_TYPES)[number]["key"];
 export const isPostType = (v: unknown): v is PostType => POST_TYPES.some((t) => t.key === v);
 export const postTypeLabel = (v: string) => POST_TYPES.find((t) => t.key === v)?.label ?? "Discussion";
+/** Question posts can mark one comment as the accepted answer ("Solved"); discussions cannot */
+export const QUESTION_TYPES: readonly PostType[] = ["problem", "external", "concept"];
+export const isQuestionType = (v: string) => (QUESTION_TYPES as readonly string[]).includes(v);
+
+export const REPORT_REASONS = [
+    { key: "spam", label: "Spam or advertising" },
+    { key: "abuse", label: "Rude, hurtful or unsafe" },
+    { key: "spoiler", label: "Gives away an answer without warning" },
+    { key: "wrong", label: "Wrong or misleading math" },
+    { key: "other", label: "Something else" },
+] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number]["key"];
+export const isReportReason = (v: unknown): v is ReportReason => REPORT_REASONS.some((r) => r.key === v);
+export const reportReasonLabel = (v: string) => REPORT_REASONS.find((r) => r.key === v)?.label ?? v;
+/** Reports from this many different people hide a post or comment until an admin looks at it */
+export const AUTO_HIDE_REPORTS = 3;
 
 /** Field tags: the same two letters as the problem codes (src/lib/problemCodes.ts) */
 export const FIELD_TAGS = [
@@ -35,6 +51,7 @@ export const LIMITS = {
     imageBytes: 5 * 1024 * 1024,
     imageSide: 1600,
     excerpt: 220,
+    reportDetails: 500,
 } as const;
 
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
@@ -93,6 +110,10 @@ export interface PostSummary {
     likesCount: number;
     commentsCount: number;
     isLiked: boolean;
+    /** A question post with an accepted answer */
+    solved: boolean;
+    /** Hidden by a moderator or by reports (only its author and admins still see it) */
+    hidden: boolean;
 }
 
 export interface PostDetail extends Omit<PostSummary, "excerpt" | "imageCount"> {
@@ -102,6 +123,12 @@ export interface PostDetail extends Omit<PostSummary, "excerpt" | "imageCount"> 
     isMine: boolean;
     canDelete: boolean;
     deleted: boolean;
+    acceptedCommentId: string | null;
+    /** The author of a question post may accept one answer */
+    canAccept: boolean;
+    canReport: boolean;
+    /** The reader is an admin: sees hidden posts and comments and can hide them */
+    canModerate: boolean;
 }
 
 export interface CommentItem {
@@ -119,4 +146,28 @@ export interface CommentItem {
     isLiked: boolean;
     isMine: boolean;
     canDelete: boolean;
+    /** Hidden by a moderator or by reports; others see only a placeholder */
+    hidden: boolean;
+    canReport: boolean;
+}
+
+export interface NotificationItem {
+    id: string;
+    kind: "comment" | "reply" | "accepted" | "hidden";
+    postId: string | null;
+    postTitle: string;
+    commentId: string | null;
+    actorName: string | null;
+    createdAt: string;
+    read: boolean;
+}
+
+export function notificationText(n: Pick<NotificationItem, "kind" | "actorName" | "postTitle">): string {
+    const who = n.actorName || "Someone";
+    switch (n.kind) {
+        case "comment": return `${who} commented on your post "${n.postTitle}"`;
+        case "reply": return `${who} replied to you in "${n.postTitle}"`;
+        case "accepted": return `${who} accepted your answer in "${n.postTitle}"`;
+        case "hidden": return `A moderator hid your writing in "${n.postTitle}"`;
+    }
 }

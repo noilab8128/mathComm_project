@@ -24,6 +24,8 @@ interface Overview {
     students: { active7: number; new30: number; starts7: number; submissions7: number; correct7: number };
     generation: { ladders: Record<"draft" | "uploaded" | "failed_checks" | "failed_upload", number>; lastRun: { status: string; startedAt: string; dryRun: boolean } | null } | null;
     jobs: Job[];
+    /** Open Community reports (null until supabase/sql/community_round2.sql is run) */
+    communityReports: number | null;
 }
 
 const fmt = (n: number | null | undefined) => (n === null || n === undefined ? "—" : n.toLocaleString());
@@ -102,6 +104,7 @@ function TodoCard({ data }: { data: Overview }) {
         { n: g?.draft ?? 0, label: "generated ladders are test-run drafts (read, then upload or leave)", href: "/admin/generation", tone: "slate" },
         { n: g?.failed_checks ?? 0, label: "generated ladders failed the checks (not uploaded)", href: "/admin/generation", tone: "amber" },
         { n: g?.failed_upload ?? 0, label: "generated ladders failed to upload", href: "/admin/generation", tone: "red" },
+        { n: data.communityReports ?? 0, label: "Community reports wait for you", href: "/admin/community", tone: "amber" },
         { n: off.length, label: `nightly job${off.length === 1 ? " is" : "s are"} turned OFF: ${off.map((j) => j.name).join(", ")}`, href: "/admin/reviews", tone: "amber" },
         { n: failedRuns.length, label: `last run failed: ${failedRuns.map((j) => j.name).join(", ")}`, href: "/admin/reviews/history", tone: "red" },
     ].filter((i) => i.n > 0);

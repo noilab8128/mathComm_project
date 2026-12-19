@@ -1,6 +1,7 @@
 "use client";
 // Community post list (rewritten 2026-12-19): search, field tag, sort (latest, popular, unanswered) and pages.
 // Posts linked to a problem the reader has not solved show no preview text ("spoiler").
+// Round 2 (2026-12-20): "Solved" badge and an "Unsolved" sort for questions; admins also see hidden posts, marked.
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -9,16 +10,19 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/admin/Pagination";
-import { Loader2, MessageSquare, Heart, Eye, ImageIcon, EyeOff, Plus, Search } from "lucide-react";
+import { Loader2, MessageSquare, Heart, Eye, ImageIcon, EyeOff, Plus, Search, CheckCircle2, ShieldAlert } from "lucide-react";
 import { FIELD_TAGS, postTypeLabel, tagLabel, timeAgo, type PostSummary } from "@/lib/communityShared";
 
 const SORTS = [
     { key: "latest", label: "Latest" },
     { key: "popular", label: "Popular" },
     { key: "unanswered", label: "No comments yet" },
+    { key: "unsolved", label: "Unsolved" },
 ];
 
 export default function Discussions({ type, title, description }: { type: string; title: string; description: string }) {
+    // Discussions have no accepted answer, so "Unsolved" is only for the question tabs
+    const sorts = type === "discussion" ? SORTS.filter((s) => s.key !== "unsolved") : SORTS;
     const [posts, setPosts] = useState<PostSummary[]>([]);
     const [total, setTotal] = useState(0);
     const [loading, setLoading] = useState(true);
@@ -77,7 +81,7 @@ export default function Discussions({ type, title, description }: { type: string
                     {FIELD_TAGS.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
                 </select>
                 <div className="flex rounded-md border border-slate-200 bg-white p-0.5" role="group" aria-label="Sort">
-                    {SORTS.map((s) => (
+                    {sorts.map((s) => (
                         <button key={s.key} type="button" onClick={() => setSort(s.key)} aria-pressed={sort === s.key}
                             className={`rounded px-2.5 py-1 text-xs ${sort === s.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-50"}`}>{s.label}</button>
                     ))}
@@ -101,6 +105,8 @@ export default function Discussions({ type, title, description }: { type: string
                                 <Link href={`/dashboard/community/${post.id}`} className="block p-4 transition-colors hover:bg-slate-50 sm:p-5">
                                     <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
                                         {type === "all" && <Badge variant="secondary" className="text-[11px] font-normal">{postTypeLabel(post.postType)}</Badge>}
+                                        {post.solved && <Badge className="gap-1 bg-emerald-600 text-[11px] font-normal hover:bg-emerald-600"><CheckCircle2 className="h-3 w-3" />Solved</Badge>}
+                                        {post.hidden && <Badge variant="outline" className="gap-1 border-amber-300 text-[11px] font-normal text-amber-700"><ShieldAlert className="h-3 w-3" />Hidden</Badge>}
                                         {post.tags.map((t) => <Badge key={t} variant="outline" className="text-[11px] font-normal">{tagLabel(t)}</Badge>)}
                                         {post.problem && <span className="truncate text-xs text-slate-500">· {post.problem.title}</span>}
                                     </div>

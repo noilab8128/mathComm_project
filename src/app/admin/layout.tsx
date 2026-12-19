@@ -4,7 +4,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Users, BookOpen, Megaphone, Home, LogOut, ChevronLeft, ChevronRight, Menu, X, ShieldAlert, User, Settings, PanelLeftClose, PanelLeftOpen, ClipboardCheck, Sparkles } from "lucide-react";
+import { Users, BookOpen, Megaphone, Home, LogOut, ChevronLeft, ChevronRight, Menu, X, ShieldAlert, User, Settings, PanelLeftClose, PanelLeftOpen, ClipboardCheck, Sparkles, MessagesSquare } from "lucide-react";
 import { isAdminRole, isRole, ROLE_LABELS } from "@/lib/roles";
 import { signOut, useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
@@ -36,11 +36,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { name: "Problems", href: "/admin/problems", icon: <BookOpen className="w-5 h-5" />, adminOnly: true },
         { name: "Reviews", href: "/admin/reviews", icon: <ClipboardCheck className="w-5 h-5" />, adminOnly: false },
         { name: "Generation", href: "/admin/generation", icon: <Sparkles className="w-5 h-5" />, adminOnly: true },
+        { name: "Community", href: "/admin/community", icon: <MessagesSquare className="w-5 h-5" />, adminOnly: true },
         { name: "Notices", href: "/admin/notices", icon: <Megaphone className="w-5 h-5" />, adminOnly: true },
     ];
     const navItems = sessionLoading ? [] : allNavItems.filter(item => isAdmin || !item.adminOnly);
     const navPlaceholder = sessionLoading
-        ? Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-11 mx-1 rounded-lg bg-slate-800/60 animate-pulse" aria-hidden="true" />)
+        ? Array.from({ length: 7 }).map((_, i) => <div key={i} className="h-11 mx-1 rounded-lg bg-slate-800/60 animate-pulse" aria-hidden="true" />)
         : null;
     const isActiveItem = (href: string) => href === "/admin" ? pathname === "/admin" : pathname === href || pathname.startsWith(href + "/");
 

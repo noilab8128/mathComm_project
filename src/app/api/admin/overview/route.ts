@@ -100,7 +100,12 @@ export async function GET() {
             };
         }
 
+        // Open Community reports; null when the table is not there yet (supabase/sql/community_round2.sql)
+        const reports = await supabaseAdmin.from('community_reports').select('id', { count: 'exact', head: true }).eq('status', 'open');
+        const communityReports = reports.error ? null : reports.count ?? 0;
+
         return NextResponse.json({
+            communityReports,
             users,
             notices,
             problems: { total: problems, visible, hidden: visible === null ? null : problems - visible, notChecked: Math.max(0, problems - statusRows) },
