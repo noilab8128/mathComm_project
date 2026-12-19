@@ -31,6 +31,9 @@ export async function resizeImage(base64Str: string, maxWidth = 1200, maxHeight 
                 return;
             }
 
+            // JPEG has no transparency: paint white first so a transparent PNG does not turn black
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, width, height);
             ctx.drawImage(img, 0, 0, width, height);
             resolve(canvas.toDataURL('image/jpeg', quality));
         };
