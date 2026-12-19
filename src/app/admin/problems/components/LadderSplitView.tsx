@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import MathPreview from "@/components/MathPreview";
 import { problemCode, shortDate } from "@/lib/problemIds";
+import type { StructuredCode } from "@/lib/problemCodes";
 import { Problem } from "../types";
 
 interface LadderSplitViewProps {
@@ -18,6 +19,45 @@ interface LadderSplitViewProps {
     problems: Problem[];
     onEdit: (problem: Problem) => void;
     onDelete: (id: string) => void;
+    /** Structured codes ("AL-B26-0000234-01") by problem id */
+    codes: Map<string, StructuredCode>;
+    /** Shown under both panes (the page bar) */
+    footer?: React.ReactNode;
+}
+
+/**
+ * Height that makes the view end at the bottom of the window, so the page itself does not scroll and only the two
+ * panes do (each on its own). Measured from the scrolling admin content area; follows window resizes and changes
+ * above the view (stats folded, filters wrapping).
+ */
+function useFillHeight(ref: React.RefObject<HTMLDivElement | null>) {
+    const [height, setHeight] = React.useState<number | null>(null);
+    React.useLayoutEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        let scroller: HTMLElement | null = el.parentElement;
+        while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+        if (!scroller) return;
+        const sc = scroller;
+        const measure = () => {
+            const top = el.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
+            // Everything under the view up to the end of the scroller: padding, borders and margins of the boxes around it
+            let below = 0;
+            for (let e: HTMLElement | null = el.parentElement; e && e !== sc; e = e.parentElement) {
+                const cs = getComputedStyle(e);
+                below += (parseFloat(cs.paddingBottom) || 0) + (parseFloat(cs.borderBottomWidth) || 0) + (parseFloat(cs.marginBottom) || 0);
+            }
+            below += parseFloat(getComputedStyle(sc).paddingBottom) || 0;
+            setHeight(Math.max(300, Math.floor(sc.clientHeight - top - below)));
+        };
+        measure();
+        const ro = new ResizeObserver(measure);
+        ro.observe(sc);
+        if (sc.firstElementChild) ro.observe(sc.firstElementChild);
+        window.addEventListener("resize", measure);
+        return () => { ro.disconnect(); window.removeEventListener("resize", measure); };
+    }, [ref]);
+    return height;
 }
 
 const REVIEW: Record<string, { text: string; cls: string }> = {
@@ -62,7 +102,10 @@ const firstParagraph = (text: string) => (text || "").split(/\n\s*\n/)[0].trim()
 
 const flagged = (p: Problem) => p.autoStatus === "failed" || p.autoStatus === "warning";
 
-export function LadderSplitView({ units, problems, onEdit, onDelete }: LadderSplitViewProps) {
+export function LadderSplitView({ units, problems, onEdit, onDelete, codes, footer }: LadderSplitViewProps) {
+    const boxRef = React.useRef<HTMLDivElement>(null);
+    const height = useFillHeight(boxRef);
+    const rightRef = React.useRef<HTMLElement>(null);
     // Steps below a problem in climbing order (link sequence order), depth first
     const stepsOf = React.useCallback((root: Problem): Problem[] => {
         const out: Problem[] = [];
@@ -86,6 +129,25 @@ export function LadderSplitView({ units, problems, onEdit, onDelete }: LadderSpl
     const [showSetup, setShowSetup] = React.useState(false);
     const selected = units.find((u) => u.id === selectedId) ?? units[0] ?? null;
 
+    const choose = (id: string) => {
+        setSelectedId(id);
+        setShowSetup(false);
+        rightRef.current?.scrollTo({ top: 0 });
+        // keep the chosen ladder in view in the left list
+        requestAnimationFrame(() => document.getElementById(`ladder-item-${id}`)?.scrollIntoView({ block: "nearest" }));
+    };
+    // ↑ / ↓ on the left list moves between ladders
+    const onListKey = (e: React.KeyboardEvent) => {
+        if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+        e.preventDefault();
+        const i = units.findIndex((u) => u.id === selected?.id);
+        const next = units[Math.min(units.length - 1, Math.max(0, i + (e.key === "ArrowDown" ? 1 : -1)))];
+        if (next) {
+            choose(next.id);
+            requestAnimationFrame(() => document.getElementById(`ladder-item-${next.id}`)?.focus());
+        }
+    };
+
     if (!selected) return null;
 
     const steps = stepsOf(selected);
@@ -96,9 +158,10 @@ export function LadderSplitView({ units, problems, onEdit, onDelete }: LadderSpl
     const flags = climb.filter(flagged).length;
 
     return (
-        <div className="flex gap-4 items-start">
-            {/* Left: ladders and single problems on this page */}
-            <nav className="w-[320px] shrink-0 border border-slate-200 rounded-lg overflow-hidden" aria-label="Ladders on this page">
+        <div ref={boxRef} className="flex flex-col gap-2" style={height ? { height } : undefined}>
+        <div className="flex gap-4 flex-1 min-h-0">
+            {/* Left: ladders and single problems on this page. Scrolls on its own. */}
+            <nav className="w-[320px] shrink-0 border border-slate-200 rounded-lg overflow-y-auto overscroll-contain" aria-label="Ladders on this page" onKeyDown={onListKey}>
                 <ul className="divide-y divide-slate-100">
                     {units.map((u) => {
                         const members = [u, ...stepsOf(u)];
@@ -110,8 +173,9 @@ export function LadderSplitView({ units, problems, onEdit, onDelete }: LadderSpl
                         return (
                             <li key={u.id}>
                                 <button
+                                    id={`ladder-item-${u.id}`}
                                     type="button"
-                                    onClick={() => { setSelectedId(u.id); setShowSetup(false); }}
+                                    onClick={() => choose(u.id)}
                                     aria-current={active ? "true" : undefined}
                                     className={`w-full text-left px-3 py-2.5 border-l-2 transition-colors ${active
                                         ? "bg-slate-100 border-slate-900"
@@ -121,7 +185,7 @@ export function LadderSplitView({ units, problems, onEdit, onDelete }: LadderSpl
                                         <span className="truncate text-sm font-medium text-slate-900" title={u.title}>
                                             {members.length > 1 ? ladderName(u.title) : u.title}
                                         </span>
-                                        <span className="shrink-0 font-mono text-[10px] text-slate-400" title={`Problem ID ${u.id}`}>{problemCode(u.problemNo, u.id)}</span>
+                                        <span className="shrink-0 font-mono text-[10px] text-slate-400" title={`${problemCode(u.problemNo, u.id)} · field · origin and year · ladder number`}>{codes.get(u.id)?.ladder ?? problemCode(u.problemNo, u.id)}</span>
                                     </div>
                                     <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
                                         <span>{members.length > 1 ? `${members.length} problems` : "Single problem"}</span>
@@ -140,8 +204,8 @@ export function LadderSplitView({ units, problems, onEdit, onDelete }: LadderSpl
                 </ul>
             </nav>
 
-            {/* Right: the chosen ladder, step by step. Sticky so it stays in view while the left list scrolls. */}
-            <section className="flex-1 min-w-0 border border-slate-200 rounded-lg sticky top-4 max-h-[calc(100vh-6rem)] overflow-y-auto" aria-label="Chosen ladder">
+            {/* Right: the chosen ladder, step by step. Scrolls on its own. */}
+            <section ref={rightRef} className="flex-1 min-w-0 border border-slate-200 rounded-lg overflow-y-auto overscroll-contain" aria-label="Chosen ladder">
                 <header className="px-5 py-4 border-b border-slate-100 bg-white sticky top-0 z-10">
                     <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
@@ -149,7 +213,7 @@ export function LadderSplitView({ units, problems, onEdit, onDelete }: LadderSpl
                                 {steps.length > 0 ? ladderName(selected.title) : selected.title}
                             </h3>
                             <p className="text-xs text-slate-500">
-                                <span className="font-mono" title={`Problem ID of the ${steps.length > 0 ? "Challenge" : "problem"}: ${selected.id}`}>{problemCode(selected.problemNo, selected.id)}</span>
+                                <span className="font-mono text-slate-700" title="Field · origin and year · ladder number">{codes.get(selected.id)?.ladder ?? problemCode(selected.problemNo, selected.id)}</span>
                                 {" · "}Added {shortDate(selected.createdAt)}
                                 {selected.updatedAt && shortDate(selected.updatedAt) !== shortDate(selected.createdAt) ? ` · Updated ${shortDate(selected.updatedAt)}` : ""}
                             </p>
@@ -191,7 +255,7 @@ export function LadderSplitView({ units, problems, onEdit, onDelete }: LadderSpl
                                         <Badge variant="outline" className={`${chip} ${r.cls} shrink-0`}>{r.text}</Badge>
                                         {flagged(p) && <Badge variant="outline" className={`${chip} bg-amber-50 text-amber-800 border-amber-200 shrink-0`}>⚠ {p.autoStatus}</Badge>}
                                         {p.isHidden && <Badge variant="outline" className={`${chip} bg-slate-200 text-slate-700 border-slate-300 shrink-0`}>Hidden</Badge>}
-                                        <span className="shrink-0 font-mono text-[10px] text-slate-400" title={`Problem ID ${p.id} · added ${shortDate(p.createdAt)}`}>{problemCode(p.problemNo, p.id)}</span>
+                                        <span className="shrink-0 font-mono text-[10px] text-slate-400" title={`${problemCode(p.problemNo, p.id)} · added ${shortDate(p.createdAt)} · 00 = main problem, 01… = steps`}>{codes.get(p.id)?.code ?? problemCode(p.problemNo, p.id)}</span>
                                     </div>
                                     <div className="flex items-center gap-1 shrink-0">
                                         <Button variant="ghost" size="sm" onClick={() => onEdit(p)}>Edit</Button>
@@ -221,6 +285,8 @@ export function LadderSplitView({ units, problems, onEdit, onDelete }: LadderSpl
                     })}
                 </ol>
             </section>
+        </div>
+        {footer}
         </div>
     );
 }

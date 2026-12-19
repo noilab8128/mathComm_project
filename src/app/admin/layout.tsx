@@ -218,7 +218,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
                 {/* Scrollable Content */}
                 <div className="flex-1 overflow-y-auto p-4 md:p-8 mt-16 md:mt-0">
-                    <div className="max-w-7xl mx-auto pb-20">
+                    <div className="max-w-7xl mx-auto pb-4">
                         {children}
                     </div>
                 </div>

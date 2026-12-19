@@ -19,6 +19,7 @@ import { LearningPathView } from "./LearningPathView";
 import { LadderSplitView } from "./LadderSplitView";
 import { Pagination } from "@/components/admin/Pagination";
 import { problemCode } from "@/lib/problemIds";
+import { buildStructuredCodes } from "@/lib/problemCodes";
 
 interface ProblemListProps {
     problems: Problem[];
@@ -117,6 +118,12 @@ export function ProblemList({
     const isTopLevel = (problem: Problem) =>
         !problem.parentProblemId || !byId.has(problem.parentProblemId) || inLoop(problem);
     const topLevel = problems.filter(isTopLevel);
+
+    // Structured codes ("AL-B26-0000234-01", src/lib/problemCodes.ts) from the loaded problems and their links
+    const codes = React.useMemo(() => buildStructuredCodes(
+        problems.map((p) => ({ id: p.id, problemNo: p.problemNo, categoryPath: p.category, source: p.source, createdAt: p.createdAt })),
+        problems.filter((p) => p.parentProblemId).map((p) => ({ parentId: p.parentProblemId, childId: p.id, sequenceOrder: p.hierarchyInfo?.sequenceOrder })),
+    ), [problems]);
     // Every problem linked below `id` (a ladder's steps), without repeats
     const descendants = (id: string): Problem[] => {
         const out: Problem[] = [];
@@ -137,6 +144,20 @@ export function ProblemList({
         return "bg-red-100 text-red-800 border-red-200";
     };
 
+    const pageBar = (
+        <Pagination
+            currentPage={currentPage}
+            pageSize={pageSize}
+            totalCount={totalCount}
+            totalPages={totalPages}
+            disabled={isLoadingFromDb}
+            onPageChange={onPageChange}
+            onPageSizeChange={onPageSizeChange}
+            itemLabel="ladders and single problems"
+            hint="A page counts ladders (with all their problems) and single problems"
+        />
+    );
+
     return (
         <div className="w-full">
             <Card className="gap-0 py-0 bg-white rounded-lg shadow-sm border border-slate-200">
@@ -154,6 +175,8 @@ export function ProblemList({
                                     problems={problems}
                                     onEdit={onSelectProblem}
                                     onDelete={onDeleteProblem}
+                                    codes={codes}
+                                    footer={pageBar}
                                 />
                             ) : viewMode === "learning-path" ? (
                                 /* Learning Path View - React Flow */
@@ -275,7 +298,7 @@ export function ProblemList({
                                                     const label = depth > 0 ? shortTitle(problem.title, root.title) : problem.title;
                                                     const sameAsLadder = depth > 0 && problem.source === root.source && problem.category === root.category;
                                                     const meta = [
-                                                        problemCode(problem.problemNo, problem.id),
+                                                        codes.get(problem.id)?.code ?? problemCode(problem.problemNo, problem.id),
                                                         isLadder ? `Ladder · ${members.length} problems` : null,
                                                         sameAsLadder ? null : problem.source,
                                                         sameAsLadder ? null : lastCategory(problem.category),
@@ -423,17 +446,8 @@ export function ProblemList({
                         </div>
                     </div>
 
-                    <Pagination
-                        currentPage={currentPage}
-                        pageSize={pageSize}
-                        totalCount={totalCount}
-                        totalPages={totalPages}
-                        disabled={isLoadingFromDb}
-                        onPageChange={onPageChange}
-                        onPageSizeChange={onPageSizeChange}
-                        itemLabel="ladders and single problems"
-                        hint="A page counts ladders (with all their problems) and single problems"
-                    />
+                    {/* In the Ladders view the page bar sits inside the view, under both panes */}
+                    {viewMode !== "ladders" && pageBar}
                 </CardContent>
             </Card>
         </div>
