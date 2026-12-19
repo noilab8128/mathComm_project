@@ -3,6 +3,7 @@ import { requireReviewer } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { apiErrorMessage, contentHash, contestLabel, ladderPart, type HashSolution } from '@/lib/verification';
 import { allVisibleIds } from '@/lib/visibility';
+import { codesFor } from '@/lib/problemCodesServer';
 
 // GET /api/admin/reviews -> every problem with its verification and review state (admins and reviewers).
 // Reads with the service key; problem_verification_status and problem_reviews have no public access.
@@ -42,6 +43,9 @@ export async function GET() {
             mineBy.set(r.problem_id, list);
         }
 
+        // Structured codes ("AL-B26-0000234-01", src/lib/problemCodes.ts)
+        const codes = await codesFor(problemsRes.data || []);
+
         const rows = (problemsRes.data || []).map((p) => {
             const hash = contentHash(p, solutionsBy.get(p.id) || []);
             const st = statusBy.get(p.id);
@@ -51,6 +55,7 @@ export async function GET() {
             return {
                 id: p.id,
                 problemNo: p.problem_no ?? null,
+                code: codes.get(p.id)?.code ?? null,
                 title: p.title,
                 ladder,
                 part,

@@ -15,6 +15,8 @@ import { problemCode, parseProblemNo, shortDate } from "@/lib/problemIds";
 interface ReviewRow {
     id: string;
     problemNo: number | null;
+    /** "AL-B26-0000234-01" (src/lib/problemCodes.ts) */
+    code: string | null;
     title: string;
     ladder: string | null;
     part: string | null;
@@ -299,9 +301,10 @@ export default function ReviewListPage() {
             .filter((r) => matches(r, filter))
             .filter((r) => !onlyMine || !r.myDecision)
             .filter((r) => source === "all" || (r.source || "(no source)") === source)
-            // Title, the problem number (P-000238, p238, 238) or the UUID (#3f2a9c1d or the full one)
+            // Title, the code (AL-B26-0000234-01 or a part of it), the problem number (P-000238, p238, 238) or the UUID
             .filter((r) => !q || r.title.toLowerCase().includes(q) || r.id.toLowerCase().startsWith(q.replace(/^#/, ""))
-                || (searchNo !== null && r.problemNo === searchNo))
+                || (searchNo !== null && r.problemNo === searchNo)
+                || (!!r.code && r.code.toLowerCase().includes(q)))
             .sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
     }, [rows, filter, onlyMine, source, query]);
 
@@ -395,7 +398,7 @@ export default function ReviewListPage() {
             <div className="flex flex-wrap items-center gap-3">
                 <div className="relative w-full sm:w-72">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                    <Input id="review-search" aria-label="Search by title or ID" placeholder="Search title or number (P-000238)" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-9 h-9" />
+                    <Input id="review-search" aria-label="Search by title or ID" placeholder="Search title, code or number (AL-B26-0000234, P-000238)" value={query} onChange={(e) => setQuery(e.target.value)} className="pl-9 h-9" />
                 </div>
                 <select
                     id="review-source"
@@ -516,7 +519,7 @@ export default function ReviewListPage() {
                                         <Badge variant="secondary" className="ml-2 text-xs bg-slate-200 text-slate-700" title="Students cannot see this problem until it is approved.">Hidden</Badge>
                                     )}
                                     <div className="text-xs text-slate-500 mt-0.5 truncate">
-                                        <span className="font-mono text-slate-400" title={`Problem ID ${r.id}`}>{problemCode(r.problemNo, r.id)}</span>
+                                        <span className="font-mono text-slate-500" title={`${problemCode(r.problemNo, r.id)} · field · origin and year · ladder number · place (00 = main problem)`}>{r.code ?? problemCode(r.problemNo, r.id)}</span>
                                         {" · "}{r.source || "No source"}
                                         {r.createdAt ? ` · added ${shortDate(r.createdAt)}` : ""}
                                     </div>

@@ -5,6 +5,7 @@ import { apiErrorMessage, contestLabel, ladderPart, type ReviewDecision } from '
 import { addReview, loadProblem } from '@/lib/reviewActions';
 import { ladderMembers } from '@/lib/ladderReview';
 import { visibleIds } from '@/lib/visibility';
+import { codesFor } from '@/lib/problemCodesServer';
 
 // GET  /api/admin/reviews/[id] -> problem, automatic check results, and the full review history
 // POST /api/admin/reviews/[id] { decision, comment?, acknowledgeFailed? } -> add a review (never edited or deleted)
@@ -74,9 +75,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         const siblings = ladder ? (await ladderMembers([ladder])).get(ladder) ?? [] : [];
         const self = siblings.find((s) => s.id === id);
         const visible = self ? self.visible : await visibleIds([id]).then((v) => (v ? v.has(id) : null));
+        const code = (await codesFor([problem])).get(id)?.code ?? null;
         return NextResponse.json({
             me: { id: who.userId, role: who.role },
-            problem: { ...problem, ladder, part, label: contestLabel(problem.tags), visible },
+            problem: { ...problem, ladder, part, label: contestLabel(problem.tags), visible, code },
             siblings,
             solutions,
             verification: status ? {

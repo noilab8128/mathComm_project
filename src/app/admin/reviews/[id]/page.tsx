@@ -26,7 +26,7 @@ interface Sibling { id: string; part: string | null; reviewStatus: string | null
 interface Detail {
     me: { id: string; role: string };
     problem: {
-        id: string; problem_no?: number | null; title: string; content: string; difficulty: number; level: string | null; tags: string[] | null;
+        id: string; problem_no?: number | null; code?: string | null; title: string; content: string; difficulty: number; level: string | null; tags: string[] | null;
         source: string | null; category_path: string | null; is_reviewed: boolean; ladder: string | null;
         part: string | null; label: string | null; updated_at: string; visible: boolean | null;
     };
@@ -245,7 +245,8 @@ export default function ReviewDetailPage() {
             <div className="space-y-2">
                 <h1 className="text-2xl font-bold tracking-tight text-slate-900">{problem.title}</h1>
                 <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
-                    <span className="font-mono text-slate-500" title={`Problem ID ${problem.id}`}>{problemCode(problem.problem_no, problem.id)}</span>
+                    {problem.code && <span className="font-mono text-slate-700" title="Field · origin and year · ladder number · place in the ladder (00 = main problem)">{problem.code}</span>}
+                    <span className="font-mono text-slate-500" title={`Permanent number. Problem ID ${problem.id}`}>{problemCode(problem.problem_no, problem.id)}</span>
                     {problem.label && <Badge variant="secondary">{problem.label}</Badge>}
                     <span>Difficulty {problem.difficulty}</span>
                     <span>·</span><span>{problem.source || "No source"}</span>
