@@ -10,7 +10,8 @@ import UserHomePage from "@/components/User_home_page";
 import HomeDashboard from "@/components/home/HomeDashboard";
 import Problems from "@/components/Problems";
 import Stats from "@/components/Stats";
-import Community, { CommunityTab } from "@/components/Community";
+import Community, { CommunityTab, COMMUNITY_TABS } from "@/components/Community";
+import { COMMUNITY_LIST_PARAMS } from "@/components/Discussions";
 import SkillTree from "@/components/SkillTree";
 import { signOut, useSession } from "next-auth/react";
 import Link from "next/link";
@@ -40,18 +41,36 @@ export default function MathQuestUIMock() {
   const [communityTab, setCommunityTab] = useState<CommunityTab>("all");
   const [useNewHome, setUseNewHome] = useState(USE_NEW_HOME);
 
+  // The Community page and tab stay in the address (?page=community&tab=concept), so the browser's back button
+  // from a post returns to the same list instead of Home (2026-12-20). Read once after mount, then kept in sync.
+  const [urlReady, setUrlReady] = useState(false);
   React.useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
     const home = sp.get("home");
     if (home === "classic") setUseNewHome(false);
     if (home === "new") setUseNewHome(true);
-    // /dashboard?page=community (links back from a Community post)
     if (sp.get("page") === "community") {
       setPage("community");
-      sp.delete("page");
-      window.history.replaceState(null, "", `${window.location.pathname}${sp.size ? `?${sp}` : ""}`);
+      const tab = sp.get("tab");
+      if (tab && COMMUNITY_TABS.includes(tab as CommunityTab)) setCommunityTab(tab as CommunityTab);
     }
+    setUrlReady(true);
   }, []);
+
+  React.useEffect(() => {
+    if (!urlReady) return;
+    const sp = new URLSearchParams(window.location.search);
+    if (page === "community") {
+      sp.set("page", "community");
+      if (communityTab === "all") sp.delete("tab");
+      else sp.set("tab", communityTab);
+    } else {
+      // Leaving Community drops its address parts (list search, sort and page too)
+      for (const k of ["page", "tab", ...COMMUNITY_LIST_PARAMS]) sp.delete(k);
+    }
+    const next = `${window.location.pathname}${sp.size ? `?${sp}` : ""}`;
+    if (next !== `${window.location.pathname}${window.location.search}`) window.history.replaceState(window.history.state, "", next);
+  }, [urlReady, page, communityTab]);
 
   // Listen for navigation events from child components (like Dashboard)
   React.useEffect(() => {
@@ -83,7 +102,15 @@ export default function MathQuestUIMock() {
           {page === "dashboard" && (useNewHome ? <HomeDashboard /> : <UserHomePage />)}
           {page === "skill-tree" && <SkillTree />}
           {page === "problems" && <Problems />}
-          {page === "community" && <Community activeTab={communityTab} onTabChange={setCommunityTab} />}
+          {page === "community" && urlReady && (
+            <Community activeTab={communityTab} onTabChange={(t) => {
+              // A new tab starts with an empty search, the default sort and page 1
+              const sp = new URLSearchParams(window.location.search);
+              COMMUNITY_LIST_PARAMS.forEach((k) => sp.delete(k));
+              window.history.replaceState(window.history.state, "", `${window.location.pathname}${sp.size ? `?${sp}` : ""}`);
+              setCommunityTab(t);
+            }} />
+          )}
         </main>
       </div>
 

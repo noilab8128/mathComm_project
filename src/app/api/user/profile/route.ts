@@ -30,24 +30,22 @@ export async function GET() {
             return NextResponse.json({ interested_categories: [], category_levels: {}, user_category_levels: [] });
         }
 
-        // Fetch user_category_levels joined with categories (public schema)
-        const { data: catLevels } = await adminSupabase
-            .from("user_category_levels")
-            .select("category_id, level_score, categories(name)")
-            .eq("user_id", userRaw.id);
-
-        // Fetch progression user stats (Global)
-        const { data: userStats } = await adminSupabase
-            .from("user_stats")
-            .select("*")
-            .eq("user_id", userRaw.id)
-            .maybeSingle();
-
-        // Fetch progression category stats (Mastery)
-        const { data: userCategoryStats } = await adminSupabase
-            .from("user_category_stats")
-            .select("category_level1_id, ranking_points, tier, categories(name)")
-            .eq("user_id", userRaw.id);
+        // Category levels, global stats and category stats, asked together (one wait instead of three; 2026-12-20)
+        const [{ data: catLevels }, { data: userStats }, { data: userCategoryStats }] = await Promise.all([
+            adminSupabase
+                .from("user_category_levels")
+                .select("category_id, level_score, categories(name)")
+                .eq("user_id", userRaw.id),
+            adminSupabase
+                .from("user_stats")
+                .select("*")
+                .eq("user_id", userRaw.id)
+                .maybeSingle(),
+            adminSupabase
+                .from("user_category_stats")
+                .select("category_level1_id, ranking_points, tier, categories(name)")
+                .eq("user_id", userRaw.id),
+        ]);
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const userCategoryLevels = ((catLevels || []) as any[]).map((row) => ({

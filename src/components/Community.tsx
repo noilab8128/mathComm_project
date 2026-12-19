@@ -8,6 +8,7 @@ import { Trophy } from "lucide-react";
 import Discussions from "./Discussions";
 
 export type CommunityTab = "all" | "problem" | "external" | "concept" | "discussion" | "leaderboard";
+export const COMMUNITY_TABS: CommunityTab[] = ["all", "problem", "external", "concept", "discussion", "leaderboard"];
 
 const TABS: { key: Exclude<CommunityTab, "leaderboard">; label: string; title: string; description: string }[] = [
   { key: "all", label: "All", title: "Community", description: "Ask, explain and discuss math with other learners." },

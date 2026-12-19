@@ -14,14 +14,17 @@ export async function GET(_request: Request, { params }: Params) {
         const me = await currentUser();
         if (!me) return fail(401, "Please sign in.");
         const { id } = await params;
-        const { data: post } = await db.from("community_posts").select("author_id, hidden_at").eq("id", id).maybeSingle();
+        // The post check and the comments are read together
+        const [{ data: post }, { data, error }] = await Promise.all([
+            db.from("community_posts").select("author_id, hidden_at").eq("id", id).maybeSingle(),
+            db
+                .from("community_comments")
+                .select("id, parent_id, content, author_id, reply_to_user_id, created_at, edited_at, deleted_at, hidden_at, likes_count")
+                .eq("post_id", id)
+                .order("created_at", { ascending: true })
+                .limit(1000),
+        ]);
         if (!post || (post.hidden_at && post.author_id !== me.userId && !me.isAdmin)) return fail(404, "This post does not exist.");
-        const { data, error } = await db
-            .from("community_comments")
-            .select("id, parent_id, content, author_id, reply_to_user_id, created_at, edited_at, deleted_at, hidden_at, likes_count")
-            .eq("post_id", id)
-            .order("created_at", { ascending: true })
-            .limit(1000);
         if (error) throw error;
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const rows = (data || []) as Record<string, any>[];

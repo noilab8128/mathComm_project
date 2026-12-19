@@ -7,6 +7,7 @@
 //  - per-ladder progress
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { sharedJson } from "@/lib/sharedFetch";
 import { problemsAPI, problemHierarchiesAPI, type Problem } from "@/lib/supabase";
 
 export type HomeProblem = Problem & {
@@ -104,11 +105,11 @@ export function useHomeData() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const refreshProgress = useCallback(async () => {
+  // fresh = false only for the first load, which shares the request with the sidebar (src/lib/sharedFetch.ts)
+  const refreshProgress = useCallback(async (fresh = true) => {
     try {
-      const res = await fetch("/api/user/progress");
-      if (!res.ok) return;
-      const data = await res.json();
+      const data = await sharedJson<{ solvedIds?: string[]; attemptedIds?: string[]; recentStarts?: Progress["recentStarts"] }>("/api/user/progress", { fresh });
+      if (!data) return;
       setProgress({
         solvedIds: new Set(data.solvedIds || []),
         attemptedIds: new Set(data.attemptedIds || []),
@@ -126,8 +127,8 @@ export function useHomeData() {
         const [all, hierarchy, profileRes] = await Promise.all([
           problemsAPI.getAll(),
           problemHierarchiesAPI.getAll(),
-          fetch("/api/user/profile").then((r) => (r.ok ? r.json() : null)),
-          refreshProgress(),
+          sharedJson<any>("/api/user/profile"), // eslint-disable-line @typescript-eslint/no-explicit-any
+          refreshProgress(false),
         ]);
         setProblems(all as HomeProblem[]);
         setLinks(hierarchy as HierarchyRow[]);

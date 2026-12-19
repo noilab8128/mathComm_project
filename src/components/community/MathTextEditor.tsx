@@ -1,8 +1,8 @@
 "use client";
 // Text box for Community posts and comments (2026-12-19). Plain writing by default; math only when wanted:
-//   - "∑ Math" opens a small window with symbol buttons, a LaTeX box and a live preview; "Insert" puts $…$ at the cursor
+//   - "∑ LaTeX" opens a small window with symbol buttons, a LaTeX box and a live preview; "Insert" puts $…$ at the cursor.
+//     The guide from the problem window ("How to write LaTeX", LatexHelp) is inside that window (2026-12-20).
 //   - "Preview" shows the text the way it will be shown (same safe HTML and MathJax as the problems)
-//   - "How to write LaTeX" is the guide from the problem window (LatexHelp)
 
 import React, { useRef, useState } from "react";
 import { Sigma, Eye, Pencil, X } from "lucide-react";
@@ -37,7 +37,7 @@ const SYMBOLS: { label: string; tex: string; cursor?: number }[] = [
     { label: "→", tex: "\\to " },
 ];
 
-function MathInsertWindow({ onInsert, onClose }: { onInsert: (text: string) => void; onClose: () => void }) {
+function MathInsertWindow({ onInsert, onInsertExample, onClose }: { onInsert: (text: string) => void; onInsertExample: (text: string) => void; onClose: () => void }) {
     const [tex, setTex] = useState("");
     const [display, setDisplay] = useState(false);
     const boxRef = useRef<HTMLTextAreaElement>(null);
@@ -54,9 +54,9 @@ function MathInsertWindow({ onInsert, onClose }: { onInsert: (text: string) => v
     const wrapped = tex.trim() ? (display ? `$$${tex.trim()}$$` : `$${tex.trim()}$`) : "";
 
     return (
-        <div role="dialog" aria-label="Insert math" className="absolute left-0 right-0 top-full z-30 mt-1 rounded-lg border border-slate-200 bg-white p-3 shadow-lg">
+        <div role="dialog" aria-label="Insert LaTeX" className="absolute left-0 right-0 top-full z-30 mt-1 max-h-[70vh] overflow-y-auto rounded-lg border border-slate-200 bg-white p-3 shadow-lg">
             <div className="mb-2 flex items-center justify-between">
-                <span className="text-sm font-medium text-slate-900">Insert math</span>
+                <span className="text-sm font-medium text-slate-900">Insert LaTeX</span>
                 <button type="button" onClick={onClose} aria-label="Close" className="rounded p-1 text-slate-500 hover:bg-slate-100"><X className="h-4 w-4" /></button>
             </div>
             <div className="mb-2 flex flex-wrap gap-1">
@@ -78,17 +78,20 @@ function MathInsertWindow({ onInsert, onClose }: { onInsert: (text: string) => v
                 <button type="button" disabled={!wrapped} onClick={() => { onInsert(wrapped); onClose(); }}
                     className="rounded-md bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-40">Insert</button>
             </div>
+            <div className="mt-3 border-t border-slate-100 pt-2">
+                <LatexHelp answerNote={false} onInsert={(example) => { onInsertExample(example); onClose(); }} />
+            </div>
         </div>
     );
 }
 
-export default function MathTextEditor({ value, onChange, placeholder, rows = 8, maxLength, compact = false, id, label }: {
+export default function MathTextEditor({ value, onChange, placeholder, rows = 8, maxLength, id, label }: {
     value: string;
     onChange: (v: string) => void;
     placeholder?: string;
     rows?: number;
     maxLength?: number;
-    /** Comments: smaller, without the LaTeX guide */
+    /** Comments: a smaller box */
     compact?: boolean;
     id?: string;
     label?: string;
@@ -126,11 +129,14 @@ export default function MathTextEditor({ value, onChange, placeholder, rows = 8,
                         {maxLength && <span className="text-[11px] text-slate-400">{value.length}/{maxLength}</span>}
                         <button type="button" onClick={() => setMathOpen((o) => !o)} aria-expanded={mathOpen}
                             className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 hover:bg-slate-100">
-                            <Sigma className="h-3.5 w-3.5" /> Math
+                            <Sigma className="h-3.5 w-3.5" /> LaTeX
                         </button>
                     </div>
                 </div>
-                {mathOpen && <MathInsertWindow onInsert={insertAtCursor} onClose={() => setMathOpen(false)} />}
+                {mathOpen && (
+                    <MathInsertWindow onInsert={insertAtCursor} onClose={() => setMathOpen(false)}
+                        onInsertExample={(example) => onChange(value.trim() ? `${value.trimEnd()}\n\n${example}` : example)} />
+                )}
                 {mode === "write" ? (
                     <textarea id={id} aria-label={label} ref={areaRef} value={value} rows={rows} maxLength={maxLength}
                         onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
@@ -141,7 +147,6 @@ export default function MathTextEditor({ value, onChange, placeholder, rows = 8,
                     </div>
                 )}
             </div>
-            {!compact && <LatexHelp answerNote={false} onInsert={(example) => onChange(value.trim() ? `${value.trimEnd()}\n\n${example}` : example)} />}
         </div>
     );
 }

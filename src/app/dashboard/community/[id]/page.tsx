@@ -6,13 +6,14 @@
 import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Heart, Eye, Loader2, Trash2, Pencil, EyeOff, ExternalLink, X, CheckCircle2, ShieldAlert } from "lucide-react";
+import { Heart, Eye, Loader2, Trash2, Pencil, EyeOff, ExternalLink, X, CheckCircle2, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import MathPreview from "@/components/MathPreview";
 import CommentSection from "@/components/community/CommentSection";
 import ReportButton from "@/components/community/ReportButton";
+import BackToList, { listUrl } from "@/components/community/BackToList";
 import { mathTextToHtml, postTypeLabel, tagLabel, type PostDetail } from "@/lib/communityShared";
 
 export default function PostDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -57,7 +58,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
   const remove = async () => {
     if (!post || !confirm("Delete this post? Its photos are deleted too.")) return;
     const res = await fetch(`/api/community/posts/${id}`, { method: "DELETE" });
-    if (res.ok) router.push("/dashboard?page=community");
+    if (res.ok) router.push(listUrl());
     else alert((await res.json().catch(() => ({}))).error || "Could not delete the post.");
   };
 
@@ -69,16 +70,14 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
     else alert((await res.json().catch(() => ({}))).error || "Could not change the post.");
   };
 
-  if (error) return <div className="py-20 text-center text-sm text-slate-500">{error} <Link href="/dashboard?page=community" className="underline">Back to Community</Link></div>;
+  if (error) return <div className="py-20 text-center text-sm text-slate-500">{error} <Link href={listUrl()} className="underline">Back to the list</Link></div>;
   if (!post) return <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-slate-400" /></div>;
 
   const hidden = post.spoiler && !revealed;
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-6">
-      <Link href="/dashboard?page=community" className="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">
-        <ArrowLeft className="h-4 w-4" /> Back to Community
-      </Link>
+      <BackToList postId={id} />
 
       <article className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="p-6 sm:p-8">
@@ -193,6 +192,10 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
           </div>
         )}
       </article>
+
+      <div className="mt-6 flex justify-center">
+        <BackToList postId={id} variant="button" />
+      </div>
 
       {photo && (
         <div role="dialog" aria-label="Photo" className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4" onClick={() => setPhoto(null)}>

@@ -215,7 +215,7 @@ export default function CommentSection({ postId, closed = false, acceptedComment
       {closed ? (
         <p className="text-sm text-slate-500">Comments are closed.</p>
       ) : (
-        <Composer placeholder="Write a comment… (∑ Math for formulas)" submitLabel="Comment" onSubmit={(t) => post(t, null)} />
+        <Composer placeholder="Write a comment… (∑ LaTeX for formulas)" submitLabel="Comment" onSubmit={(t) => post(t, null)} />
       )}
 
       {loading ? (

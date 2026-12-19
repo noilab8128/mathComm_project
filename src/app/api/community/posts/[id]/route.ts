@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { db, fail, serverError, currentUser, authors, solvedAmong, problemsById, readPostBody, deletePost } from "@/lib/communityServer";
+import { db, fail, serverError, currentUser, isAdminNow, authors, solvedAmong, problemsById, readPostBody, deletePost } from "@/lib/communityServer";
 import { IMAGE_BUCKET, imageUrl, isPostType, isQuestionType, type PostDetail } from "@/lib/communityShared";
 
 // GET    /api/community/posts/:id   one post (a view counts once per person per day)
@@ -21,18 +21,20 @@ export async function GET(_request: Request, { params }: Params) {
         // A hidden post is shown only to its author and to admins
         if (hidden && !isMine && !me.isAdmin) return fail(404, "This post was hidden by a moderator.");
 
-        // One view per person per day
-        const { data: firstView } = await db
-            .from("community_post_views")
-            .upsert([{ post_id: id, user_id: me.userId }], { onConflict: "post_id,user_id,day", ignoreDuplicates: true })
-            .select("post_id");
-        let views = post.views || 0;
-        if (firstView && firstView.length) {
-            views += 1;
+        // One view per person per day; counted while the rest is read
+        const countView = async () => {
+            const { data: firstView } = await db
+                .from("community_post_views")
+                .upsert([{ post_id: id, user_id: me.userId }], { onConflict: "post_id,user_id,day", ignoreDuplicates: true })
+                .select("post_id");
+            if (!firstView || !firstView.length) return post.views || 0;
+            const views = (post.views || 0) + 1;
             await db.from("community_posts").update({ views }).eq("id", id);
-        }
+            return views;
+        };
 
-        const [names, problems, solved, liked] = await Promise.all([
+        const [views, names, problems, solved, liked] = await Promise.all([
+            countView(),
             authors([post.author_id]),
             problemsById(post.problem_id ? [post.problem_id] : []),
             solvedAmong(me.userId, post.problem_id ? [post.problem_id] : []),
@@ -105,7 +107,7 @@ export async function DELETE(_request: Request, { params }: Params) {
         const { id } = await params;
         const { data: post } = await db.from("community_posts").select("author_id, images, deleted_at").eq("id", id).maybeSingle();
         if (!post || post.deleted_at) return fail(404, "This post does not exist.");
-        if (post.author_id !== me.userId && !me.isAdmin) return fail(403, "You can delete only your own posts.");
+        if (post.author_id !== me.userId && !(await isAdminNow(me.userId))) return fail(403, "You can delete only your own posts.");
 
         await deletePost(id, post.images || []);
         return NextResponse.json({ ok: true });

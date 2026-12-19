@@ -9,6 +9,7 @@ import { ArrowLeft, ImagePlus, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import MathTextEditor from "@/components/community/MathTextEditor";
+import BackToList from "@/components/community/BackToList";
 import { resizeImage } from "@/lib/imageUtils";
 import { FIELD_TAGS, LIMITS, POST_TYPES, IMAGE_TYPES, type LinkedProblem, type PostType } from "@/lib/communityShared";
 
@@ -131,9 +132,13 @@ export default function PostEditor({ postId, initial, linkedProblem }: {
 
     return (
         <div className="mx-auto max-w-3xl px-4 py-6">
-            <Link href={postId ? `/dashboard/community/${postId}` : "/dashboard?page=community"} className="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">
-                <ArrowLeft className="h-4 w-4" /> Back
-            </Link>
+            {postId ? (
+                <Link href={`/dashboard/community/${postId}`} className="mb-4 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">
+                    <ArrowLeft className="h-4 w-4" /> Back to the post
+                </Link>
+            ) : (
+                <BackToList />
+            )}
             <h1 className="mb-5 text-2xl font-bold text-slate-900">{postId ? "Edit post" : "New post"}</h1>
 
             <div className="space-y-5 rounded-xl border border-slate-200 bg-white p-5">
@@ -184,8 +189,8 @@ export default function PostEditor({ postId, initial, linkedProblem }: {
                     </label>
                     <MathTextEditor id="post-content" label="Post" value={draft.content} onChange={(v) => set({ content: v })} rows={10} maxLength={LIMITS.content}
                         placeholder={draft.postType === "external"
-                            ? "Write the problem (use ∑ Math for formulas) or add a photo of it, then what you tried."
-                            : "Write your post. Use ∑ Math for formulas, e.g. $x^2 + 1$."} />
+                            ? "Write the problem (use ∑ LaTeX for formulas) or add a photo of it, then what you tried."
+                            : "Write your post. Use ∑ LaTeX for formulas, e.g. $x^2 + 1$."} />
                 </div>
 
                 <div>

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { db, fail, serverError, currentUser, textField, deleteComment } from "@/lib/communityServer";
+import { db, fail, serverError, currentUser, isAdminNow, textField, deleteComment } from "@/lib/communityServer";
 import { LIMITS } from "@/lib/communityShared";
 
 // PATCH  /api/community/comments/:id  { content }  edit (author)
@@ -32,7 +32,7 @@ export async function DELETE(_request: Request, { params }: Params) {
         const { id } = await params;
         const { data: c } = await db.from("community_comments").select("author_id, parent_id, deleted_at").eq("id", id).maybeSingle();
         if (!c || c.deleted_at) return fail(404, "This comment does not exist.");
-        if (c.author_id !== me.userId && !me.isAdmin) return fail(403, "You can delete only your own comments.");
+        if (c.author_id !== me.userId && !(await isAdminNow(me.userId))) return fail(403, "You can delete only your own comments.");
 
         await deleteComment(id, c.parent_id);
         return NextResponse.json({ ok: true });

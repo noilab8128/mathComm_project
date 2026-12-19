@@ -3,6 +3,7 @@
 //  - SidebarStats: a 4x1 column in the left sidebar (SideNav), on wide screens
 //  - StatStrip variant="row": a 1x4 row on the dashboard, for screens where the sidebar is hidden
 import React, { useCallback, useEffect, useState } from "react";
+import { sharedJson } from "@/lib/sharedFetch";
 import Link from "next/link";
 import type { UserStats } from "./useHomeData";
 
@@ -93,11 +94,12 @@ export function SidebarStats() {
   const [stats, setStats] = useState<UserStats | undefined>();
   const [solvedCount, setSolvedCount] = useState<number | null>(null);
 
-  const load = useCallback(async () => {
+  // The first load shares its requests with the home page (src/lib/sharedFetch.ts); later reloads (stats changed) are fresh
+  const load = useCallback(async (fresh = true) => {
     try {
       const [profile, progress] = await Promise.all([
-        fetch("/api/user/profile").then((r) => (r.ok ? r.json() : null)),
-        fetch("/api/user/progress").then((r) => (r.ok ? r.json() : null)),
+        sharedJson<any>("/api/user/profile", { fresh }), // eslint-disable-line @typescript-eslint/no-explicit-any
+        sharedJson<any>("/api/user/progress", { fresh }), // eslint-disable-line @typescript-eslint/no-explicit-any
       ]);
       const userStats: UserStats | undefined = profile?.user_stats ?? undefined;
       setStats(userStats);
@@ -109,9 +111,10 @@ export function SidebarStats() {
   }, []);
 
   useEffect(() => {
-    load();
-    window.addEventListener(STATS_CHANGED_EVENT, load);
-    return () => window.removeEventListener(STATS_CHANGED_EVENT, load);
+    load(false);
+    const reload = () => load(true);
+    window.addEventListener(STATS_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(STATS_CHANGED_EVENT, reload);
   }, [load]);
 
   if (solvedCount === null) return null;

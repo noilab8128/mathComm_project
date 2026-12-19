@@ -29,13 +29,22 @@ export function serverError(where: string, e: unknown) {
     return fail(500, "Something went wrong. Please try again.");
 }
 
-/** { userId, isAdmin } of the signed-in user, or null */
+/**
+ * { userId, isAdmin } of the signed-in user, or null. The role comes from the session, which re-reads it from the
+ * database every few minutes (src/lib/auth.ts); this saves a database trip on every Community call (2026-12-20).
+ * It only decides what an admin may see. Changing someone else's writing re-checks the database: isAdminNow().
+ */
 export async function currentUser(): Promise<{ userId: string; isAdmin: boolean } | null> {
     const session = await getServerSession(authOptions);
     const userId = session?.user?.id;
     if (!userId) return null;
+    return { userId, isAdmin: isAdminRole(session?.user?.role) };
+}
+
+/** The role in the database right now (for deleting other people's writing) */
+export async function isAdminNow(userId: string): Promise<boolean> {
     const { data } = await db.from("user_roles").select("role").eq("user_id", userId).maybeSingle();
-    return { userId, isAdmin: isAdminRole((data as { role?: string } | null)?.role) };
+    return isAdminRole((data as { role?: string } | null)?.role);
 }
 
 /** Display names: nickname, then name; never the email */
