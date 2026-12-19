@@ -7,7 +7,7 @@ import { Problem, calculateXP } from './supabase';
 /**
  * Convert problems to CSV format
  */
-export function convertProblemsToCSV(problems: Problem[]): string {
+export function convertProblemsToCSV(problems: Problem[], codes?: Map<string, { code: string }>): string {
   if (problems.length === 0) {
     return '';
   }
@@ -15,6 +15,8 @@ export function convertProblemsToCSV(problems: Problem[]): string {
   // Define CSV headers
   const headers = [
     'ID',
+    'Number',
+    'Code',
     'Title',
     'Content',
     'Solution',
@@ -45,6 +47,8 @@ export function convertProblemsToCSV(problems: Problem[]): string {
   const rows = problems.map((problem) => {
     return [
       escapeCsvValue(problem.id),
+      problem.problem_no ? `P-${String(problem.problem_no).padStart(6, '0')}` : '',
+      escapeCsvValue(codes?.get(problem.id)?.code || ''),
       escapeCsvValue(problem.title),
       escapeCsvValue(problem.content),
       escapeCsvValue((problem as any).solution || ''),
@@ -194,3 +198,37 @@ export function exportFilteredProblemsToCSV(
   exportProblemsToCSV(filtered, filename);
 }
 
+/**
+ * Export the problems loaded on the admin Problems screen (camelCase rows from useProblems).
+ * They are already filtered by the server, so no filtering here; adds the number and code columns.
+ */
+export function exportAdminProblemsToCSV(problems: any[], codes?: Map<string, { code: string }>) {
+  const rows = problems.map((p) => ({
+    id: p.id,
+    problem_no: p.problemNo,
+    title: p.title,
+    content: p.content,
+    solution: p.solution || p.solutions?.[0]?.content || '',
+    difficulty: p.difficulty,
+    category_path: p.category || p.categoryPath || '',
+    level: p.level,
+    age_range: p.ageRange,
+    tags: p.tags,
+    diagram_image_url: p.diagramImageUrl,
+    linked_problem_ids: p.linkedProblems,
+    parent_problem_id: p.parentProblemId,
+    is_generated: p.isGenerated,
+    ai_confidence: p.aiConfidence,
+    concepts: p.concepts,
+    source: p.source,
+    is_reviewed: p.reviewStatus === 'approved' || p.isReviewed,
+    created_at: p.createdAt,
+    updated_at: p.updatedAt,
+  }));
+  const csvContent = convertProblemsToCSV(rows as any, codes);
+  if (!csvContent) {
+    alert('No problems to export');
+    return;
+  }
+  downloadCSV(csvContent, `mathquest_problems_${new Date().toISOString().split('T')[0]}.csv`);
+}

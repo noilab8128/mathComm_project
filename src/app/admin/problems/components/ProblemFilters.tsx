@@ -93,7 +93,7 @@ export function ProblemFilters({
                 <Input
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search title, text or number (P-000238)"
+                    placeholder="Search title, text, code or number (AL-B26-0000234, P-000238)"
                     aria-label="Search problems by title, text or ID"
                     className="h-9 flex-1 min-w-[220px] p-2 border border-slate-300 rounded-md focus:ring-slate-400 focus:border-slate-400"
                 />

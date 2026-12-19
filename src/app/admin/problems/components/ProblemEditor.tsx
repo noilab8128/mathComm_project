@@ -15,6 +15,8 @@ interface ProblemEditorProps {
     isOpen: boolean;
     onOpenChange: (open: boolean) => void;
     isEditing: boolean;
+    /** "AL-B26-0000234-01 · P-000235" for the problem being edited */
+    idLine?: string;
     selectedProblem: Problem | null;
 
     // Form State
@@ -180,7 +182,8 @@ export function ProblemEditor({
     setQuestionIndices,
     totalPdfPages = 0,
     selectedProblemIndices = new Set(),
-    setSelectedProblemIndices
+    setSelectedProblemIndices,
+    idLine,
 }: ProblemEditorProps) {
     const problemFileInputRef = useRef<HTMLInputElement>(null);
     const diagramFileInputRef = useRef<HTMLInputElement>(null);
@@ -264,6 +267,7 @@ export function ProblemEditor({
                     <DialogHeader className="p-6 border-b flex-shrink-0">
                         <DialogTitle className="text-2xl font-semibold text-slate-800">
                             {isEditing ? "Edit Problem" : "New Problem"}
+                            {idLine && <span className="ml-3 align-middle font-mono text-sm font-normal text-slate-500">{idLine}</span>}
                         </DialogTitle>
                     </DialogHeader>
 

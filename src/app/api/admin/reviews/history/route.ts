@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireReviewer } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { apiErrorMessage } from '@/lib/verification';
+import { codesFor } from '@/lib/problemCodesServer';
 import { CHECK_WORKFLOWS, githubSettings, listRuns, type CheckWorkflow } from '@/lib/githubActions';
 
 // GET /api/admin/reviews/history -> history of the automatic checks (admins and reviewers)
@@ -62,10 +63,12 @@ export async function GET() {
 
         const flaggedIds = [...new Set([...runs.values()].flatMap((r) => r.flagged.map((f) => f.problemId)))];
         const titles = new Map<string, string>();
+        let codes = new Map<string, { code: string }>();
         if (flaggedIds.length) {
-            const { data: problems, error: pErr } = await supabaseAdmin.from('problems').select('id, title').in('id', flaggedIds);
+            const { data: problems, error: pErr } = await supabaseAdmin.from('problems').select('*').in('id', flaggedIds);
             if (pErr) throw pErr;
             for (const p of problems || []) titles.set(p.id, p.title);
+            codes = await codesFor(problems || []);
         }
 
         return NextResponse.json({
@@ -73,7 +76,7 @@ export async function GET() {
             runs: [...runs.values()].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).map((r) => ({
                 runId: r.runId, kind: r.kind, startedAt: r.startedAt, models: [...r.models], problems: r.problems.size,
                 layers: r.layers,
-                flagged: r.flagged.map((f) => ({ ...f, title: titles.get(f.problemId) ?? '(deleted problem)' })),
+                flagged: r.flagged.map((f) => ({ ...f, title: titles.get(f.problemId) ?? '(deleted problem)', code: codes.get(f.problemId)?.code ?? null })),
             })),
             truncated: rows.length >= MAX_ROWS,
         });

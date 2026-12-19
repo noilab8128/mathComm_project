@@ -2,7 +2,8 @@
 // @ts-nocheck
 import { useState, useEffect, useCallback, useRef } from "react";
 import { problemsAPI, problemHierarchiesAPI, getDifficultyLabel } from "@/lib/supabase";
-import { exportFilteredProblemsToCSV } from "@/lib/csvExport";
+import { exportAdminProblemsToCSV } from "@/lib/csvExport";
+import { adminProblemCodes } from "../codes";
 import { Problem } from "../types";
 
 export function useProblems() {
@@ -306,12 +307,8 @@ export function useProblems() {
 
     const handleExportCSV = () => {
         try {
-            // @ts-expect-error - Mismatch between Problem interface and what CSV export expects
-            exportFilteredProblemsToCSV(problems, {
-                category: filterCategory,
-                difficulty: filterDifficulty,
-                searchQuery: searchQuery,
-            });
+            // The loaded page (already filtered by the server) with its ladder steps
+            exportAdminProblemsToCSV(problems, adminProblemCodes(problems));
             showToast("✅ CSV file downloaded successfully!", "success");
         } catch (error) {
             console.error('CSV export error:', error);

@@ -2,7 +2,7 @@
 // @ts-nocheck
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useProblems } from "./hooks/useProblems";
 import { problemsAPI, problemHierarchiesAPI, getDifficultyLabel, categoryToTags } from "@/lib/supabase";
 import { ProblemHeader } from "./components/ProblemHeader";
@@ -12,6 +12,8 @@ import { ProblemList } from "./components/ProblemList";
 import { ProblemEditor } from "./components/ProblemEditor";
 import { LinkManagerDialog, CreateLinkDialog } from "./components/LinkManagerDialog";
 import { Problem, Solution, RelatedProblem } from "./types";
+import { adminProblemCodes } from "./codes";
+import { problemCode } from "@/lib/problemIds";
 import { CATEGORIES } from "@/lib/categories";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -60,6 +62,11 @@ export default function ProblemManagementPage() {
   const [viewMode, setViewMode] = useState<"ladders" | "list" | "grid" | "learning-path">("ladders");
   const [expandedProblems, setExpandedProblems] = useState<Set<string>>(new Set());
   const [selectedProblem, setSelectedProblem] = useState<Problem | null>(null);
+  // Code and permanent number shown in the editor header ("AL-B26-0000234-01 · P-000235")
+  const editorCodes = useMemo(() => adminProblemCodes(problems), [problems]);
+  const editorIdLine = selectedProblem && !String(selectedProblem.id).startsWith("temp-")
+    ? [editorCodes.get(selectedProblem.id)?.code, problemCode(selectedProblem.problemNo, selectedProblem.id)].filter(Boolean).join(" · ")
+    : undefined;
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [showLinkManagerDialog, setShowLinkManagerDialog] = useState(false);
@@ -1042,6 +1049,7 @@ export default function ProblemManagementPage() {
         isOpen={isEditorOpen}
         onOpenChange={setIsEditorOpen}
         isEditing={isEditing}
+        idLine={isEditing ? editorIdLine : undefined}
         selectedProblem={selectedProblem}
         problemTitle={problemTitle}
         setProblemTitle={setProblemTitle}

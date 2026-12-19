@@ -12,7 +12,7 @@ interface GithubRun { workflow: "regular" | "ai"; name: string; status: string; 
 interface SavedRun {
     runId: string; kind: "ai" | "regular" | "other"; startedAt: string; models: string[]; problems: number;
     layers: Record<string, { pass: number; warn: number; fail: number }>;
-    flagged: { problemId: string; title: string; layer: string; status: string }[];
+    flagged: { problemId: string; title: string; code?: string | null; layer: string; status: string }[];
 }
 interface History { github: { configured: boolean; runs: GithubRun[] }; runs: SavedRun[]; truncated: boolean }
 
@@ -141,6 +141,7 @@ export default function CheckHistoryPage() {
                                                                 <li key={k}>
                                                                     <code className="mr-2 text-xs">{f.layer} {f.status}</code>
                                                                     <Link href={`/admin/reviews/${f.problemId}`} className="underline">{f.title}</Link>
+                                                                    {f.code && <span className="ml-2 font-mono text-xs text-slate-400">{f.code}</span>}
                                                                 </li>
                                                             ))}
                                                         </ul>

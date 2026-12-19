@@ -19,12 +19,15 @@ import dagre from 'dagre';
 import { Problem } from '../types';
 import { getDifficultyLabel } from '@/lib/supabase';
 import { Badge } from '@/components/ui/badge';
+import type { StructuredCode } from '@/lib/problemCodes';
 
 interface LearningPathViewProps {
     problems: Problem[];
     selectedProblem: Problem | null;
     onSelectProblem: (problem: Problem) => void;
     onChangeLinkParent: (targetId: string) => void;
+    /** Structured codes ("AL-B26-0000234-01") for the loaded problems */
+    codes?: Map<string, StructuredCode>;
 }
 
 // Custom Node Component
@@ -61,6 +64,7 @@ function ProblemNode({ data }: { data: any }) {
                     <div className="text-xs text-slate-500 mt-1">
                         {getDifficultyLabel(problem.difficulty)} • D{problem.difficulty}
                     </div>
+                    {data.code && <div className="font-mono text-[10px] text-slate-400 mt-0.5">{data.code}</div>}
                 </div>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
@@ -128,6 +132,7 @@ export function LearningPathView({
     selectedProblem,
     onSelectProblem,
     onChangeLinkParent,
+    codes,
 }: LearningPathViewProps) {
     // Convert problems to React Flow nodes and edges
     const { nodes: initialNodes, edges: initialEdges } = useMemo(() => {
@@ -136,6 +141,7 @@ export function LearningPathView({
             type: 'problemNode',
             data: {
                 problem,
+                code: codes?.get(problem.id)?.code,
                 isSelected: selectedProblem?.id === problem.id,
                 onSelect: onSelectProblem,
             },
@@ -203,7 +209,7 @@ export function LearningPathView({
         });
 
         return getLayoutedElements(nodes, edges);
-    }, [problems, selectedProblem, onSelectProblem]);
+    }, [problems, selectedProblem, onSelectProblem, codes]);
 
     const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
     const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);

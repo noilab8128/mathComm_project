@@ -19,7 +19,7 @@ import { LearningPathView } from "./LearningPathView";
 import { LadderSplitView } from "./LadderSplitView";
 import { Pagination } from "@/components/admin/Pagination";
 import { problemCode } from "@/lib/problemIds";
-import { buildStructuredCodes } from "@/lib/problemCodes";
+import { adminProblemCodes } from "../codes";
 
 interface ProblemListProps {
     problems: Problem[];
@@ -120,10 +120,7 @@ export function ProblemList({
     const topLevel = problems.filter(isTopLevel);
 
     // Structured codes ("AL-B26-0000234-01", src/lib/problemCodes.ts) from the loaded problems and their links
-    const codes = React.useMemo(() => buildStructuredCodes(
-        problems.map((p) => ({ id: p.id, problemNo: p.problemNo, categoryPath: p.category, source: p.source, createdAt: p.createdAt })),
-        problems.filter((p) => p.parentProblemId).map((p) => ({ parentId: p.parentProblemId, childId: p.id, sequenceOrder: p.hierarchyInfo?.sequenceOrder })),
-    ), [problems]);
+    const codes = React.useMemo(() => adminProblemCodes(problems), [problems]);
     // Every problem linked below `id` (a ladder's steps), without repeats
     const descendants = (id: string): Problem[] => {
         const out: Problem[] = [];
@@ -185,6 +182,7 @@ export function ProblemList({
                                     selectedProblem={selectedProblem}
                                     onSelectProblem={onSelectProblem}
                                     onChangeLinkParent={onChangeLinkParent}
+                                    codes={codes}
                                 />
                             ) : (
                                 /* Table View */
