@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/auth';
+import { adminRead } from '@/lib/auth';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { apiErrorMessage } from '@/lib/verification';
 import { allVisibleIds } from '@/lib/visibility';
@@ -41,83 +41,93 @@ async function workflow(cfg: { token: string; repo: string } | null, file: strin
     }
 }
 
+/** Generated ladders (automatic problem generation) by status and the last run, asked together; null when the
+ *  generation tables do not exist yet. */
+async function generationInfo() {
+    const [probe, ladders, lastRun] = await Promise.all([
+        supabaseAdmin.from('generated_ladders').select('id', { count: 'exact', head: true }),
+        Promise.all(LADDER_STATUSES.map(async (s) => [s, await count('generated_ladders', (q) => q.eq('status', s))] as const))
+            .then((v) => ({ v }), (e) => ({ e })),
+        supabaseAdmin.from('generation_runs').select('status, started_at, dry_run').order('started_at', { ascending: false }).limit(1),
+    ]);
+    if (isMissingTable(probe.error)) return null;
+    if (probe.error) throw probe.error;
+    if ('e' in ladders) throw ladders.e;
+    if (lastRun.error) throw lastRun.error;
+    const r = lastRun.data?.[0];
+    return {
+        ladders: Object.fromEntries(ladders.v) as Record<string, number>,
+        lastRun: r ? { status: r.status as string, startedAt: r.started_at as string, dryRun: r.dry_run as boolean } : null,
+    };
+}
+
+// Everything is asked at once and the admin role is checked while it runs (adminRead): one wait for the database
+// instead of five in a row (2026-12-20, the site's server is far from the database).
 export async function GET() {
-    if (!(await requireAdmin())) return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
-
     try {
-        const since = new Date(Date.now() - WEEK_MS).toISOString();
-        const sinceDay = since.slice(0, 10); // user_stats.last_activity_date is a date
-        const monthAgo = new Date(Date.now() - MONTH_MS).toISOString();
-        const cfg = githubSettings();
-
-        // Students in the last 7 days (30 for new accounts). The user_stats row is made with the first activity, so
-        // "new" counts accounts that started solving, not sign-ups without any activity.
-        const studentsPromise = Promise.all([
-            count('user_stats', (q) => q.gte('last_activity_date', sinceDay)),
-            count('user_stats', (q) => q.gte('created_at', monthAgo)),
-            count('user_starts', (q) => q.gte('created_at', since)),
-            count('user_submissions', (q) => q.gte('created_at', since)),
-            count('user_submissions', (q) => q.gte('created_at', since).eq('is_correct', true)),
-        ]);
-
-        const [users, problems, visibleSet, statusRows, review, auto, newThisWeek, approvalsThisWeek, notices, jobs, waitingRes] = await Promise.all([
-            count('users', (q) => q, 'next_auth'),
-            count('problems'),
-            allVisibleIds(),
-            count('problem_verification_status'),
-            Promise.all(REVIEW_STATUSES.map(async (s) => [s, await count('problem_verification_status', (q) => q.eq('review_status', s))] as const)),
-            Promise.all(AUTO_STATUSES.map(async (s) => [s, await count('problem_verification_status', (q) => q.eq('auto_status', s))] as const)),
-            count('problems', (q) => q.gte('created_at', since)),
-            count('problem_reviews', (q) => q.eq('decision', 'approve').gte('created_at', since)),
-            count('notices', (q) => q.eq('is_published', true)),
-            Promise.all([
-                workflow(cfg, CHECK_WORKFLOWS.regular.file).then((w) => ({ key: 'regular', name: CHECK_WORKFLOWS.regular.name, schedule: CHECK_WORKFLOWS.regular.schedule, href: '/admin/reviews/history', ...w })),
-                workflow(cfg, CHECK_WORKFLOWS.ai.file).then((w) => ({ key: 'ai', name: CHECK_WORKFLOWS.ai.name, schedule: CHECK_WORKFLOWS.ai.schedule, href: '/admin/reviews/history', ...w })),
-                workflow(cfg, GENERATION.file).then((w) => ({ key: 'generation', name: GENERATION.name, schedule: '1st and 15th of each month, 09:00 KST', href: '/admin/generation', ...w })),
-            ]),
-            // Problems waiting for review, to split them into hidden (new: students wait for these) and visible
-            supabaseAdmin.from('problem_verification_status').select('problem_id').in('review_status', ['pending', 'needs_recheck']).limit(10000),
-        ]);
-        if (waitingRes.error) throw waitingRes.error;
-        const [active7, new30, starts7, submissions7, correct7] = await studentsPromise;
-        const visible = visibleSet ? visibleSet.size : null;
-        const waitingHidden = visibleSet ? (waitingRes.data || []).filter((r) => !visibleSet.has(r.problem_id)).length : null;
-
-        // Generated ladders (automatic problem generation). Missing tables -> null.
-        let generation: { ladders: Record<string, number>; lastRun: { status: string; startedAt: string; dryRun: boolean } | null } | null = null;
-        const probe = await supabaseAdmin.from('generated_ladders').select('id', { count: 'exact', head: true });
-        if (!isMissingTable(probe.error)) {
-            if (probe.error) throw probe.error;
-            const [ladders, lastRun] = await Promise.all([
-                Promise.all(LADDER_STATUSES.map(async (s) => [s, await count('generated_ladders', (q) => q.eq('status', s))] as const)),
-                supabaseAdmin.from('generation_runs').select('status, started_at, dry_run').order('started_at', { ascending: false }).limit(1),
-            ]);
-            if (lastRun.error) throw lastRun.error;
-            const r = lastRun.data?.[0];
-            generation = {
-                ladders: Object.fromEntries(ladders),
-                lastRun: r ? { status: r.status, startedAt: r.started_at, dryRun: r.dry_run } : null,
-            };
-        }
-
-        // Open Community reports; null when the table is not there yet (supabase/sql/community_round2.sql)
-        const reports = await supabaseAdmin.from('community_reports').select('id', { count: 'exact', head: true }).eq('status', 'open');
-        const communityReports = reports.error ? null : reports.count ?? 0;
-
-        return NextResponse.json({
-            communityReports,
-            users,
-            notices,
-            problems: { total: problems, visible, hidden: visible === null ? null : problems - visible, notChecked: Math.max(0, problems - statusRows) },
-            review: { ...Object.fromEntries(review), waitingHidden },
-            auto: Object.fromEntries(auto),
-            week: { newProblems: newThisWeek, approvals: approvalsThisWeek },
-            students: { active7, new30, starts7, submissions7, correct7 },
-            generation,
-            jobs,
-        });
+        const res = await adminRead(load);
+        if (!res) return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+        return NextResponse.json(res.data);
     } catch (e) {
         console.error('Admin overview failed:', e);
         return NextResponse.json({ error: apiErrorMessage(e, 'Failed to load the overview') }, { status: 500 });
     }
+}
+
+async function load() {
+    const since = new Date(Date.now() - WEEK_MS).toISOString();
+    const sinceDay = since.slice(0, 10); // user_stats.last_activity_date is a date
+    const monthAgo = new Date(Date.now() - MONTH_MS).toISOString();
+    const cfg = githubSettings();
+
+    // Students in the last 7 days (30 for new accounts). The user_stats row is made with the first activity, so
+    // "new" counts accounts that started solving, not sign-ups without any activity.
+    const studentsPromise = Promise.all([
+        count('user_stats', (q) => q.gte('last_activity_date', sinceDay)),
+        count('user_stats', (q) => q.gte('created_at', monthAgo)),
+        count('user_starts', (q) => q.gte('created_at', since)),
+        count('user_submissions', (q) => q.gte('created_at', since)),
+        count('user_submissions', (q) => q.gte('created_at', since).eq('is_correct', true)),
+    ]);
+
+    const [users, problems, visibleSet, statusRows, review, auto, newThisWeek, approvalsThisWeek, notices, jobs, waitingRes, generation, reports] = await Promise.all([
+        count('users', (q) => q, 'next_auth'),
+        count('problems'),
+        allVisibleIds(),
+        count('problem_verification_status'),
+        Promise.all(REVIEW_STATUSES.map(async (s) => [s, await count('problem_verification_status', (q) => q.eq('review_status', s))] as const)),
+        Promise.all(AUTO_STATUSES.map(async (s) => [s, await count('problem_verification_status', (q) => q.eq('auto_status', s))] as const)),
+        count('problems', (q) => q.gte('created_at', since)),
+        count('problem_reviews', (q) => q.eq('decision', 'approve').gte('created_at', since)),
+        count('notices', (q) => q.eq('is_published', true)),
+        Promise.all([
+            workflow(cfg, CHECK_WORKFLOWS.regular.file).then((w) => ({ key: 'regular', name: CHECK_WORKFLOWS.regular.name, schedule: CHECK_WORKFLOWS.regular.schedule, href: '/admin/reviews/history', ...w })),
+            workflow(cfg, CHECK_WORKFLOWS.ai.file).then((w) => ({ key: 'ai', name: CHECK_WORKFLOWS.ai.name, schedule: CHECK_WORKFLOWS.ai.schedule, href: '/admin/reviews/history', ...w })),
+            workflow(cfg, GENERATION.file).then((w) => ({ key: 'generation', name: GENERATION.name, schedule: '1st and 15th of each month, 09:00 KST', href: '/admin/generation', ...w })),
+        ]),
+        // Problems waiting for review, to split them into hidden (new: students wait for these) and visible
+        supabaseAdmin.from('problem_verification_status').select('problem_id').in('review_status', ['pending', 'needs_recheck']).limit(10000),
+        generationInfo(),
+        // Open Community reports; null when the table is not there yet (supabase/sql/community_round2.sql)
+        supabaseAdmin.from('community_reports').select('id', { count: 'exact', head: true }).eq('status', 'open'),
+    ]);
+    if (waitingRes.error) throw waitingRes.error;
+    const [active7, new30, starts7, submissions7, correct7] = await studentsPromise;
+    const visible = visibleSet ? visibleSet.size : null;
+    const waitingHidden = visibleSet ? (waitingRes.data || []).filter((r) => !visibleSet.has(r.problem_id)).length : null;
+
+    const communityReports = reports.error ? null : reports.count ?? 0;
+
+    return {
+        communityReports,
+        users,
+        notices,
+        problems: { total: problems, visible, hidden: visible === null ? null : problems - visible, notChecked: Math.max(0, problems - statusRows) },
+        review: { ...Object.fromEntries(review), waitingHidden },
+        auto: Object.fromEntries(auto),
+        week: { newProblems: newThisWeek, approvals: approvalsThisWeek },
+        students: { active7, new30, starts7, submissions7, correct7 },
+        generation,
+        jobs,
+    };
 }

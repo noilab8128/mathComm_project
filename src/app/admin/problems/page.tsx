@@ -129,9 +129,8 @@ export default function ProblemManagementPage() {
   const [mousePosition, setMousePosition] = useState<{ x: number, y: number } | null>(null);
 
   // --- Effects ---
-  useEffect(() => {
-    loadProblemsFromSupabase();
-  }, [loadProblemsFromSupabase]);
+  // The list loads in useProblems (after a short pause for typing); loading here too sent every request twice
+  // (removed 2026-12-20).
 
   // --- Handlers ---
 

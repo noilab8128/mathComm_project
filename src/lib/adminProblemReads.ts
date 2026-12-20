@@ -208,14 +208,18 @@ export async function listProblems(q: ProblemListQuery) {
     const pageRoots = roots.slice(from, from + q.pageSize);
     const pageIds = Array.from(new Set(pageRoots.flatMap(membersOf)));
 
-    // Full rows (with solutions) and review state of the loaded problems
+    // Full rows (with solutions), review state and student visibility of the loaded problems, all asked at once
+    // (one wait instead of one per chunk plus one for visibility; 2026-12-20)
     const fullRows: Row[] = [];
     const statusById: Record<string, { reviewStatus: string; autoStatus: string }> = {};
-    for (const part of chunks(pageIds)) {
-        const [rowsRes, statusRes] = await Promise.all([
+    const [parts, hiddenIds] = await Promise.all([
+        Promise.all(chunks(pageIds).map((part) => Promise.all([
             supabaseAdmin.from("problems").select("*, solutions(*)").in("id", part),
             supabaseAdmin.from("problem_verification_status").select("problem_id, review_status, auto_status").in("problem_id", part),
-        ]);
+        ]))),
+        hiddenFromPublic(pageIds),
+    ]);
+    for (const [rowsRes, statusRes] of parts) {
         if (rowsRes.error) throw rowsRes.error;
         if (statusRes.error) throw statusRes.error;
         fullRows.push(...((rowsRes.data || []) as Row[]));
@@ -242,7 +246,7 @@ export async function listProblems(q: ProblemListQuery) {
         count: roots.length, // units (ladders and single problems) matching the filters
         stats: { total: matched.length, ...stats, ladders, singles: roots.length - ladders, main, sub: matched.length - main },
         sources,
-        hiddenIds: await hiddenFromPublic(pageIds),
+        hiddenIds,
         statusById,
     };
 }

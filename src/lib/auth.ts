@@ -184,12 +184,8 @@ export const authOptions: NextAuthOptions = {
     },
 };
 
-/** The signed-in user's session and current role, read from `user_roles` in the database (not from the token). */
-async function sessionWithRole() {
-    const session = await getServerSession(authOptions);
-    const userId = session?.user?.id;
-    if (!userId) return null;
-
+/** The current role of a user, read from `user_roles` in the database, or null when the check failed. */
+async function roleInDatabase(userId: string): Promise<string | null> {
     const { data, error } = await supabaseAdmin
         .from("user_roles")
         .select("role")
@@ -200,7 +196,39 @@ async function sessionWithRole() {
         console.error("Role check failed:", error.message);
         return null;
     }
-    return { session, userId, role: (data as { role?: string } | null)?.role || "user" };
+    return (data as { role?: string } | null)?.role || "user";
+}
+
+/** The signed-in user's session and current role, read from `user_roles` in the database (not from the token). */
+async function sessionWithRole() {
+    const session = await getServerSession(authOptions);
+    const userId = session?.user?.id;
+    if (!userId) return null;
+
+    const role = await roleInDatabase(userId);
+    return role === null ? null : { session, userId, role };
+}
+
+/**
+ * For admin-only READS (2026-12-20, speed): runs `read` while the database role check runs, so the page waits for
+ * one round trip to the database instead of two (the site's server is far from the database).
+ * - The read starts only when the session token already says admin, so other people cause no database work.
+ * - The database role still decides: when it is not admin, the result is thrown away and null comes back.
+ * Returns { data } or null (not an admin). Errors from `read` are thrown after the role check passed.
+ * Do not use it for writes: a write must not start before the role is confirmed (use requireAdmin).
+ */
+export async function adminRead<T>(read: () => Promise<T>): Promise<{ data: T } | null> {
+    const session = await getServerSession(authOptions);
+    const userId = session?.user?.id;
+    if (!userId || !isAdminRole(session?.user?.role)) return null;
+
+    const [role, result] = await Promise.all([
+        roleInDatabase(userId),
+        read().then((data) => ({ ok: true as const, data }), (error: unknown) => ({ ok: false as const, error })),
+    ]);
+    if (role === null || !isAdminRole(role)) return null;
+    if (!result.ok) throw result.error;
+    return { data: result.data };
 }
 
 /**

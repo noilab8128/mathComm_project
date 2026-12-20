@@ -18,34 +18,43 @@ export async function GET() {
             process.env.SUPABASE_SERVICE_ROLE_KEY as string
         );
 
-        // Fetch onboarding preferences from next_auth.users
-        const { data: userRaw } = await adminSupabase
+        // The account row (onboarding preferences, from next_auth.users) and the stats are asked together: the stats
+        // use the user id from the session, which is the same id (one wait instead of two; 2026-12-20)
+        let userId = session.user.id;
+        const userQuery = adminSupabase
             .schema("next_auth")
             .from("users")
             .select("id, interested_categories, category_levels, gender, country, language")
             .eq("email", session.user.email)
             .maybeSingle();
-
-        if (!userRaw) {
-            return NextResponse.json({ interested_categories: [], category_levels: {}, user_category_levels: [] });
+        if (!userId) {
+            // Old session without an id: the account row first, as before
+            const { data } = await userQuery;
+            if (!data) return NextResponse.json({ interested_categories: [], category_levels: {}, user_category_levels: [] });
+            userId = data.id as string;
         }
 
-        // Category levels, global stats and category stats, asked together (one wait instead of three; 2026-12-20)
-        const [{ data: catLevels }, { data: userStats }, { data: userCategoryStats }] = await Promise.all([
+        // Category levels, global stats and category stats, asked together with the account row
+        const [{ data: userRaw }, { data: catLevels }, { data: userStats }, { data: userCategoryStats }] = await Promise.all([
+            userQuery,
             adminSupabase
                 .from("user_category_levels")
                 .select("category_id, level_score, categories(name)")
-                .eq("user_id", userRaw.id),
+                .eq("user_id", userId),
             adminSupabase
                 .from("user_stats")
                 .select("*")
-                .eq("user_id", userRaw.id)
+                .eq("user_id", userId)
                 .maybeSingle(),
             adminSupabase
                 .from("user_category_stats")
                 .select("category_level1_id, ranking_points, tier, categories(name)")
-                .eq("user_id", userRaw.id),
+                .eq("user_id", userId),
         ]);
+
+        if (!userRaw) {
+            return NextResponse.json({ interested_categories: [], category_levels: {}, user_category_levels: [] });
+        }
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const userCategoryLevels = ((catLevels || []) as any[]).map((row) => ({
