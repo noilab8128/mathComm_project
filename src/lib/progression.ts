@@ -83,3 +83,24 @@ export function calculateRewards(
 
   return { xpEarned, rpEarned };
 }
+
+/** A date as YYYY-MM-DD in Korea, the site's day */
+export function koreanDay(at: number = Date.now()): string {
+  return new Date(at + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+/**
+ * Days in a row with activity, when an answer is saved (2026-12-20; until then nothing set current_streak, so it was
+ * always 0): the same day keeps the streak (at least 1), the next day adds one, a missed day starts again at 1.
+ */
+export function nextStreak(lastDay: string | null | undefined, current: number, longest: number, now = Date.now()) {
+  const today = koreanDay(now);
+  const yesterday = koreanDay(now - 24 * 60 * 60 * 1000);
+  const streak = lastDay === today ? Math.max(1, current) : lastDay === yesterday ? current + 1 : 1;
+  return { today, current: streak, longest: Math.max(longest, streak) };
+}
+
+/** The streak to show: the saved one while the last active day is today or yesterday, otherwise 0 (it has ended) */
+export function liveStreak(lastDay: string | null | undefined, current: number, now = Date.now()): number {
+  return lastDay === koreanDay(now) || lastDay === koreanDay(now - 24 * 60 * 60 * 1000) ? current : 0;
+}

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { liveStreak } from "@/lib/progression";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import { createClient } from "@supabase/supabase-js";
@@ -77,7 +78,8 @@ export async function GET() {
             interested_categories: userRaw.interested_categories || [],
             category_levels: userRaw.category_levels || {},
             user_category_levels: userCategoryLevels,
-            user_stats: userStats || {
+            // A streak whose last day is before yesterday has ended: show 0 (2026-12-20)
+            user_stats: userStats ? { ...userStats, current_streak: liveStreak(userStats.last_activity_date, userStats.current_streak || 0) } : {
                 current_level: 1,
                 total_xp: 0,
                 ranking_points: 0,

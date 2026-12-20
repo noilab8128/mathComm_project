@@ -3,7 +3,7 @@
 // Moved here unchanged from grade-solution; the only new option is `rewardRepeatSolves`.
 
 import { createClient } from "@supabase/supabase-js";
-import { calculateRewards, calculateLevel, calculateTier } from "@/lib/progression";
+import { calculateRewards, calculateLevel, calculateTier, nextStreak } from "@/lib/progression";
 
 // Admin client to bypass RLS for logging submissions
 const adminSupabase = createClient(
@@ -132,6 +132,7 @@ export async function recordSubmission({
 
     const newXp = (currentStats?.total_xp || 0) + xpEarned;
     const newRp = (currentStats?.ranking_points || 0) + rpEarned;
+    const streak = nextStreak(currentStats?.last_activity_date, currentStats?.current_streak || 0, currentStats?.longest_streak || 0);
 
     await adminSupabase.from("user_stats").upsert(
       {
@@ -142,7 +143,9 @@ export async function recordSubmission({
         tier: calculateTier(newRp),
         problems_attempted: (currentStats?.problems_attempted || 0) + 1,
         problems_solved: (currentStats?.problems_solved || 0) + (isCorrect ? 1 : 0),
-        last_activity_date: new Date().toISOString().split("T")[0],
+        current_streak: streak.current,
+        longest_streak: streak.longest,
+        last_activity_date: streak.today, // Korean date (was the UTC date before 2026-12-20)
         updated_at: new Date().toISOString(),
       },
       { onConflict: "user_id" }
