@@ -2,6 +2,8 @@
 // Community post list (rewritten 2026-12-19): search, field tag, sort (latest, popular, unanswered) and pages.
 // Posts linked to a problem the reader has not solved show no preview text ("spoiler").
 // Round 2 (2026-12-20): "Solved" badge and an "Unsolved" sort for questions; admins also see hidden posts, marked.
+// Compact (2026-12-20): each post is two lines (badges, title, one line of text / author, time, fields, problem,
+// numbers); the tab's own heading is gone (the tab already names it) and "New post" sits on the tools row.
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -26,7 +28,7 @@ const SORTS = [
     { key: "unsolved", label: "Unsolved" },
 ];
 
-export default function Discussions({ type, title, description }: { type: string; title: string; description: string }) {
+export default function Discussions({ type, description }: { type: string; description: string }) {
     // Discussions have no accepted answer, so "Unsolved" is only for the question tabs
     const sorts = type === "discussion" ? SORTS.filter((s) => s.key !== "unsolved") : SORTS;
     const [posts, setPosts] = useState<PostSummary[]>([]);
@@ -101,19 +103,9 @@ export default function Discussions({ type, title, description }: { type: string
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
     return (
-        <div className="space-y-4">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                    <h2 className="text-xl font-bold text-slate-900">{title}</h2>
-                    <p className="text-sm text-slate-500">{description}</p>
-                </div>
-                <Button asChild>
-                    <Link href={`/dashboard/community/new${type !== "all" ? `?type=${type}` : ""}`}><Plus className="mr-1 h-4 w-4" /> New post</Link>
-                </Button>
-            </div>
-
+        <div className="space-y-3">
             <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); changeSearch(query.trim()); }}>
-                <div className="relative min-w-56 flex-1">
+                <div className="relative min-w-48 flex-1">
                     <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
                     <Input aria-label="Search posts" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search titles and text" className="pl-8" />
                 </div>
@@ -128,9 +120,16 @@ export default function Discussions({ type, title, description }: { type: string
                     ))}
                 </div>
                 {search && <button type="button" onClick={() => { setQuery(""); changeSearch(""); }} className="text-xs text-slate-500 underline">Clear search</button>}
+                <Button asChild size="sm" className="ml-auto">
+                    <Link href={`/dashboard/community/new${type !== "all" ? `?type=${type}` : ""}`}><Plus className="mr-1 h-4 w-4" /> New post</Link>
+                </Button>
             </form>
 
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/60 px-4 py-1.5 text-xs text-slate-500">
+                    <span className="truncate">{description}</span>
+                    {!loading && !error && <span className="shrink-0">{total} {total === 1 ? "post" : "posts"}</span>}
+                </div>
                 {loading ? (
                     <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>
                 ) : error ? (
@@ -143,34 +142,34 @@ export default function Discussions({ type, title, description }: { type: string
                     <ul className="divide-y divide-slate-100">
                         {posts.map((post) => (
                             <li key={post.id}>
-                                <Link href={`/dashboard/community/${post.id}`} onClick={() => { try { sessionStorage.setItem("community:opened-from-list", post.id); } catch { /* private mode */ } }} className="block p-4 transition-colors hover:bg-slate-50 sm:p-5">
-                                    <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-                                        {type === "all" && <Badge variant="secondary" className="text-[11px] font-normal">{postTypeLabel(post.postType)}</Badge>}
-                                        {post.solved && <Badge className="gap-1 bg-emerald-600 text-[11px] font-normal hover:bg-emerald-600"><CheckCircle2 className="h-3 w-3" />Solved</Badge>}
-                                        {post.hidden && <Badge variant="outline" className="gap-1 border-amber-300 text-[11px] font-normal text-amber-700"><ShieldAlert className="h-3 w-3" />Hidden</Badge>}
-                                        {post.tags.map((t) => <Badge key={t} variant="outline" className="text-[11px] font-normal">{tagLabel(t)}</Badge>)}
-                                        {post.problem && <span className="truncate text-xs text-slate-500">· {post.problem.title}</span>}
+                                <Link href={`/dashboard/community/${post.id}`} onClick={() => { try { sessionStorage.setItem("community:opened-from-list", post.id); } catch { /* private mode */ } }} className="block px-4 py-2.5 transition-colors hover:bg-slate-50">
+                                    <div className="flex min-w-0 items-center gap-1.5">
+                                        {type === "all" && <Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[11px] font-normal">{postTypeLabel(post.postType)}</Badge>}
+                                        {post.solved && <Badge className="shrink-0 gap-1 bg-emerald-600 px-1.5 py-0 text-[11px] font-normal hover:bg-emerald-600"><CheckCircle2 className="h-3 w-3" />Solved</Badge>}
+                                        {post.hidden && <Badge variant="outline" className="shrink-0 gap-1 border-amber-300 px-1.5 py-0 text-[11px] font-normal text-amber-700"><ShieldAlert className="h-3 w-3" />Hidden</Badge>}
+                                        <h3 className="min-w-0 shrink truncate text-[15px] font-semibold text-slate-900">{post.title}</h3>
+                                        {post.spoiler ? (
+                                            <span className="hidden min-w-0 flex-1 items-center gap-1 truncate text-[13px] text-slate-400 md:flex" title="Hidden until you solve the problem (you can still open it)"><EyeOff className="h-3.5 w-3.5 shrink-0" /> hidden until you solve it</span>
+                                        ) : post.excerpt ? (
+                                            <span className="hidden min-w-0 flex-1 truncate text-[13px] text-slate-500 md:block">— {post.excerpt}</span>
+                                        ) : null}
                                     </div>
-                                    <h3 className="mb-1 line-clamp-2 font-semibold text-slate-900">{post.title}</h3>
-                                    {post.spoiler ? (
-                                        <p className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500"><EyeOff className="h-3.5 w-3.5" /> Hidden until you solve the problem (you can still open it)</p>
-                                    ) : post.excerpt ? (
-                                        <p className="mb-3 line-clamp-2 text-sm text-slate-600">{post.excerpt}</p>
-                                    ) : null}
-                                    <div className="flex items-center justify-between text-xs text-slate-500">
-                                        <div className="flex min-w-0 items-center gap-2">
-                                            <Avatar className="h-5 w-5">
+                                    <div className="mt-1 flex items-center justify-between gap-3 text-xs text-slate-500">
+                                        <div className="flex min-w-0 items-center gap-1.5">
+                                            <Avatar className="h-4 w-4 shrink-0">
                                                 <AvatarImage src={post.authorImage || undefined} />
-                                                <AvatarFallback className="text-[10px]">{post.authorName.charAt(0)}</AvatarFallback>
+                                                <AvatarFallback className="text-[9px]">{post.authorName.charAt(0)}</AvatarFallback>
                                             </Avatar>
-                                            <span className="truncate font-medium text-slate-700">{post.authorName}</span>
-                                            <span>· {timeAgo(post.createdAt)}</span>
+                                            <span className="max-w-[10rem] shrink-0 truncate font-medium text-slate-700">{post.authorName}</span>
+                                            <span className="shrink-0">· {timeAgo(post.createdAt)}</span>
+                                            {post.tags.length > 0 && <span className="shrink-0">· {post.tags.map(tagLabel).join(", ")}</span>}
+                                            {post.problem && <span className="min-w-0 truncate">· {post.problem.title}</span>}
                                         </div>
                                         <div className="flex shrink-0 items-center gap-3">
-                                            {post.imageCount > 0 && <span className="flex items-center gap-1"><ImageIcon className="h-3.5 w-3.5" />{post.imageCount}</span>}
-                                            <span className="flex items-center gap-1"><Eye className="h-3.5 w-3.5" />{post.views}</span>
-                                            <span className={`flex items-center gap-1 ${post.isLiked ? "text-red-500" : ""}`}><Heart className={`h-3.5 w-3.5 ${post.isLiked ? "fill-current" : ""}`} />{post.likesCount}</span>
-                                            <span className="flex items-center gap-1"><MessageSquare className="h-3.5 w-3.5" />{post.commentsCount}</span>
+                                            {post.imageCount > 0 && <span className="flex items-center gap-1" title="Photos"><ImageIcon className="h-3.5 w-3.5" />{post.imageCount}</span>}
+                                            <span className="flex items-center gap-1" title="Views"><Eye className="h-3.5 w-3.5" />{post.views}</span>
+                                            <span className={`flex items-center gap-1 ${post.isLiked ? "text-red-500" : ""}`} title="Likes"><Heart className={`h-3.5 w-3.5 ${post.isLiked ? "fill-current" : ""}`} />{post.likesCount}</span>
+                                            <span className="flex items-center gap-1" title="Comments"><MessageSquare className="h-3.5 w-3.5" />{post.commentsCount}</span>
                                         </div>
                                     </div>
                                 </Link>

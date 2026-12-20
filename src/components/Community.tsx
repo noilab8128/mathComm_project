@@ -10,12 +10,12 @@ import Discussions from "./Discussions";
 export type CommunityTab = "all" | "problem" | "external" | "concept" | "discussion" | "leaderboard";
 export const COMMUNITY_TABS: CommunityTab[] = ["all", "problem", "external", "concept", "discussion", "leaderboard"];
 
-const TABS: { key: Exclude<CommunityTab, "leaderboard">; label: string; title: string; description: string }[] = [
-  { key: "all", label: "All", title: "Community", description: "Ask, explain and discuss math with other learners." },
-  { key: "problem", label: "Site problems", title: "Site problems", description: "Questions about problems people are solving here." },
-  { key: "external", label: "Outside problems", title: "Outside problems", description: "Problems from books, contests and anywhere else." },
-  { key: "concept", label: "Concept Q&A", title: "Concept Q&A", description: "Questions about ideas, theorems and methods." },
-  { key: "discussion", label: "Discussion", title: "Discussion", description: "Anything else about math and learning." },
+const TABS: { key: Exclude<CommunityTab, "leaderboard">; label: string; description: string }[] = [
+  { key: "all", label: "All", description: "Ask, explain and discuss math with other learners." },
+  { key: "problem", label: "Site problems", description: "Questions about problems people are solving here." },
+  { key: "external", label: "Outside problems", description: "Problems from books, contests and anywhere else." },
+  { key: "concept", label: "Concept Q&A", description: "Questions about ideas, theorems and methods." },
+  { key: "discussion", label: "Discussion", description: "Anything else about math and learning." },
 ];
 
 type CommunityProps = {
@@ -32,11 +32,11 @@ export default function Community({ activeTab = "all", onTabChange }: CommunityP
           <TabsTrigger value="leaderboard">Leaderboard</TabsTrigger>
         </TabsList>
         {TABS.map((t) => (
-          <TabsContent key={t.key} value={t.key} className="mt-4">
-            {activeTab === t.key && <Discussions type={t.key} title={t.title} description={t.description} />}
+          <TabsContent key={t.key} value={t.key} className="mt-3">
+            {activeTab === t.key && <Discussions type={t.key} description={t.description} />}
           </TabsContent>
         ))}
-        <TabsContent value="leaderboard" className="mt-4">
+        <TabsContent value="leaderboard" className="mt-3">
           <Card>
             <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
               <Trophy className="h-8 w-8 text-slate-300" />
