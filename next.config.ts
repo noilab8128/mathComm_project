@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
-// Content Security Policy (보안 항목 C7). 먼저 Report-Only로 둡니다: 막지 않고, 어긋나는 요청을 브라우저 콘솔에
-// "[Report Only]"로만 알려 줍니다. 몇 주 동안 콘솔에 경고가 없으면 키 이름을 Content-Security-Policy로 바꿔 실제로 적용합니다.
+// Content Security Policy (보안 항목 C7). 2026-11-20부터 Report-Only(보고만)로 두었고, 2026-12-20 운영 사이트 점검
+// (Home·문제 창·Community 글/글쓰기/LaTeX 창·설정·안내 페이지·관리자 화면)에서 위반이 하나도 없어 실제 적용으로 바꿨습니다.
+// 새 외부 주소(스크립트, 이미지, API 등)를 쓰면 여기 허용 목록에 넣어야 브라우저가 막지 않습니다.
 // 허용한 곳: Supabase(데이터·이미지), Cloudflare Turnstile(로그인 보안 확인), jsDelivr(MathJax 수식), unpkg(관리자 PDF
 // 변환 worker), Google·Facebook(프로필 사진, 소셜 로그인). 글꼴은 next/font가 자체 호스팅합니다.
 // 'unsafe-inline'은 Next.js가 페이지에 넣는 인라인 스크립트 때문에 필요합니다(nonce 방식은 이후 과제).
@@ -53,8 +54,8 @@ const nextConfig: NextConfig = {
           { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
           // 예전 브라우저의 XSS 필터는 오히려 악용될 수 있어 끕니다(최신 권고). XSS 방어는 아래 CSP가 맡습니다.
           { key: 'X-XSS-Protection', value: '0' },
-          // 콘텐츠 보안 정책(CSP): 위 설명대로 지금은 보고만 함
-          { key: 'Content-Security-Policy-Report-Only', value: CSP },
+          // 콘텐츠 보안 정책(CSP): 위 허용 목록 밖의 요청은 브라우저가 막습니다
+          { key: 'Content-Security-Policy', value: CSP },
           // 브라우저 기능 제한: 카메라, 마이크, 위치정보 등 불필요한 API 차단
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
         ],
