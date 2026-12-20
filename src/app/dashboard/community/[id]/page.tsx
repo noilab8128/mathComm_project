@@ -2,11 +2,13 @@
 // One Community post (rewritten 2026-12-19): linked problem card, hidden until revealed for readers who have not
 // solved that problem, text with math, photos, like, edit and delete, then the comments.
 // Round 2 (2026-12-20): report, accepted answer ("Solved"), hidden posts (author and admins only), admin hide/show.
+// 2026-12-20: a post with a linked problem shows that problem beside it (LinkedProblemPanel) instead of a link to Home,
+// so the problem, the post and the comment box are on one screen; the problem window opens on top of this page.
 
 import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Heart, Eye, Loader2, Trash2, Pencil, EyeOff, ExternalLink, X, CheckCircle2, ShieldAlert } from "lucide-react";
+import { Heart, Eye, Loader2, Trash2, Pencil, EyeOff, X, CheckCircle2, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +16,7 @@ import MathPreview from "@/components/MathPreview";
 import CommentSection from "@/components/community/CommentSection";
 import ReportButton from "@/components/community/ReportButton";
 import BackToList, { listUrl } from "@/components/community/BackToList";
+import LinkedProblemPanel from "@/components/community/LinkedProblemPanel";
 import { mathTextToHtml, postTypeLabel, tagLabel, type PostDetail } from "@/lib/communityShared";
 
 export default function PostDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -74,10 +77,19 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
   if (!post) return <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-slate-400" /></div>;
 
   const hidden = post.spoiler && !revealed;
+  const withProblem = !!post.problem;
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6">
+    <div className={`mx-auto px-4 py-6 ${withProblem ? "max-w-7xl" : "max-w-4xl"}`}>
       <BackToList postId={id} />
+
+      <div className={withProblem ? "grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]" : ""}>
+      {post.problem && (
+        <div className="lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
+          {/* After the problem window closes, read the post again: if the reader just solved it, the spoiler cover goes away */}
+          <LinkedProblemPanel problem={post.problem} onClosed={load} />
+        </div>
+      )}
 
       <article className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="p-6 sm:p-8">
@@ -126,17 +138,6 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
               </div>
             </div>
           </div>
-
-          {post.problem && (
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
-              <div className="min-w-0">
-                <div className="text-[11px] uppercase tracking-wide text-slate-500">Problem</div>
-                <div className="truncate font-medium text-slate-900">{post.problem.title}</div>
-                <div className="text-xs text-slate-500">{post.problem.difficulty ? `Difficulty ${post.problem.difficulty}` : ""}{post.problem.category ? ` · ${post.problem.category}` : ""}</div>
-              </div>
-              <Button asChild variant="outline" size="sm"><Link href={`/dashboard?problem=${post.problem.id}`}><ExternalLink className="mr-1 h-4 w-4" /> Open problem</Link></Button>
-            </div>
-          )}
 
           {post.deleted ? (
             <p className="rounded-md bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">This post was deleted. Its comments stay below.</p>
@@ -192,6 +193,7 @@ export default function PostDetailPage({ params }: { params: Promise<{ id: strin
           </div>
         )}
       </article>
+      </div>
 
       <div className="mt-6 flex justify-center">
         <BackToList postId={id} variant="button" />

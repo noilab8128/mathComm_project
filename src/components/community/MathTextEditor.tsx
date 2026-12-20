@@ -2,10 +2,12 @@
 // Text box for Community posts and comments (2026-12-19). Plain writing by default; math only when wanted:
 //   - "∑ LaTeX" opens a small window with symbol buttons, a LaTeX box and a live preview; "Insert" puts $…$ at the cursor.
 //     The guide from the problem window ("How to write LaTeX", LatexHelp) is inside that window (2026-12-20).
+//     The window is a centred pop-up (shared Dialog) since 2026-12-20: hanging under the box, its bottom was cut off.
 //   - "Preview" shows the text the way it will be shown (same safe HTML and MathJax as the problems)
 
 import React, { useRef, useState } from "react";
-import { Sigma, Eye, Pencil, X } from "lucide-react";
+import { Sigma, Eye, Pencil } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import MathPreview from "@/components/MathPreview";
 import LatexHelp from "@/components/LatexHelp";
 import { mathTextToHtml } from "@/lib/communityShared";
@@ -54,10 +56,10 @@ function MathInsertWindow({ onInsert, onInsertExample, onClose }: { onInsert: (t
     const wrapped = tex.trim() ? (display ? `$$${tex.trim()}$$` : `$${tex.trim()}$`) : "";
 
     return (
-        <div role="dialog" aria-label="Insert LaTeX" className="absolute left-0 right-0 top-full z-30 mt-1 max-h-[70vh] overflow-y-auto rounded-lg border border-slate-200 bg-white p-3 shadow-lg">
-            <div className="mb-2 flex items-center justify-between">
-                <span className="text-sm font-medium text-slate-900">Insert LaTeX</span>
-                <button type="button" onClick={onClose} aria-label="Close" className="rounded p-1 text-slate-500 hover:bg-slate-100"><X className="h-4 w-4" /></button>
+        <>
+            <div className="mb-1 pr-8">
+                <DialogTitle className="text-sm font-medium text-slate-900">Insert LaTeX</DialogTitle>
+                <DialogDescription className="text-xs text-slate-500">Build a formula, check the preview, then Insert puts it at the cursor.</DialogDescription>
             </div>
             <div className="mb-2 flex flex-wrap gap-1">
                 {SYMBOLS.map((s) => (
@@ -81,7 +83,7 @@ function MathInsertWindow({ onInsert, onInsertExample, onClose }: { onInsert: (t
             <div className="mt-3 border-t border-slate-100 pt-2">
                 <LatexHelp answerNote={false} onInsert={(example) => { onInsertExample(example); onClose(); }} />
             </div>
-        </div>
+        </>
     );
 }
 
@@ -133,10 +135,16 @@ export default function MathTextEditor({ value, onChange, placeholder, rows = 8,
                         </button>
                     </div>
                 </div>
-                {mathOpen && (
-                    <MathInsertWindow onInsert={insertAtCursor} onClose={() => setMathOpen(false)}
-                        onInsertExample={(example) => onChange(value.trim() ? `${value.trimEnd()}\n\n${example}` : example)} />
-                )}
+                <Dialog open={mathOpen} onOpenChange={setMathOpen}>
+                    {/* Keep the focus in the text box (not on the LaTeX button) after the window closes */}
+                    <DialogContent className="max-h-[85vh] gap-0 overflow-y-auto p-4 sm:max-w-xl"
+                        onCloseAutoFocus={(e) => { e.preventDefault(); setTimeout(() => areaRef.current?.focus(), 0); }}>
+                        {mathOpen && (
+                            <MathInsertWindow onInsert={insertAtCursor} onClose={() => setMathOpen(false)}
+                                onInsertExample={(example) => onChange(value.trim() ? `${value.trimEnd()}\n\n${example}` : example)} />
+                        )}
+                    </DialogContent>
+                </Dialog>
                 {mode === "write" ? (
                     <textarea id={id} aria-label={label} ref={areaRef} value={value} rows={rows} maxLength={maxLength}
                         onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
