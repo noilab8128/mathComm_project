@@ -65,41 +65,36 @@ export function useChecklistDismissed() {
 }
 
 // ---------------------------------------------------------------------------
-// Today — the daily goal and the streak (days in a row with an answer, Korean date)
+// Today — the daily goal. The streak number itself is in the left menu (or the number line on small screens),
+// so here it is only part of the sentence (days in a row with an answer, Korean date).
 // ---------------------------------------------------------------------------
 export function TodayCard({ today }: { today: TodayInfo }) {
   const { solvedToday, goal, currentStreak, longestStreak, activeToday } = today;
   const done = solvedToday >= goal;
   const message = done
-    ? `Today's goal is done. ${currentStreak > 1 ? `${currentStreak} days in a row.` : "Come back tomorrow to start a streak."}`
+    ? `Today's goal is done. ${currentStreak > 1 ? `${currentStreak} days in a row.` : "Come back tomorrow to keep it going."}`
     : currentStreak > 0 && !activeToday
       ? `Answer a problem today to keep your ${currentStreak}-day streak.`
       : currentStreak > 0
         ? `Streak kept today. Solve ${goal - solvedToday} problem${goal - solvedToday === 1 ? "" : "s"} to reach today's goal.`
         : `Solve ${goal} problem${goal === 1 ? "" : "s"} today to start a streak.`;
+  const best = longestStreak > Math.max(1, currentStreak) ? ` Best: ${longestStreak} days.` : "";
   return (
     <section aria-label="Today" className={card}>
       <div className="flex items-baseline justify-between">
-        <h3 className={cardTitle}>Today</h3>
+        <h3 className={cardTitle}>Today&apos;s goal</h3>
         <span className="tnum text-xs text-slate-500">{Math.min(solvedToday, goal)}/{goal} solved</span>
-      </div>
-      <div className="mt-3 flex items-center gap-3">
-        <span className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full ${currentStreak > 0 ? "bg-amber-50 text-amber-600" : "bg-slate-100 text-slate-400"}`} aria-hidden>
-          <Flame className="h-5 w-5" />
-        </span>
-        <div className="min-w-0">
-          <div className="tnum text-lg font-semibold leading-tight text-slate-900">
-            {currentStreak} day{currentStreak === 1 ? "" : "s"}
-          </div>
-          <div className="tnum text-xs text-slate-500">streak · best {longestStreak}</div>
-        </div>
       </div>
       <div className="mt-3 h-1.5 bg-slate-100" role="progressbar" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={Math.min(solvedToday, goal)} aria-label="Today's goal">
         <div className={`h-1.5 ${done ? "bg-emerald-600" : "bg-slate-900"}`} style={{ width: `${Math.min(100, (solvedToday / goal) * 100)}%` }} />
       </div>
-      <p className="mt-2 text-xs leading-relaxed text-slate-600">
-        {done && <CheckCircle2 className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-emerald-600" aria-hidden />}
-        {message}
+      <p className="mt-2.5 flex gap-1.5 text-xs leading-relaxed text-slate-600">
+        {done ? (
+          <CheckCircle2 className="mt-px h-3.5 w-3.5 flex-shrink-0 text-emerald-600" aria-hidden />
+        ) : (
+          <Flame className={`mt-px h-3.5 w-3.5 flex-shrink-0 ${currentStreak > 0 ? "text-amber-600" : "text-slate-400"}`} aria-hidden />
+        )}
+        <span>{message}{best}</span>
       </p>
     </section>
   );
@@ -110,8 +105,12 @@ export function TodayCard({ today }: { today: TodayInfo }) {
 // ---------------------------------------------------------------------------
 export function FieldsCard({ fields }: { fields: FieldInfo[] }) {
   if (fields.length === 0) return null;
-  const shown = fields.slice(0, 5);
-  const anyAnswers = fields.some((f) => f.answered > 0);
+  // Fields with answers get a row each; the rest share one line, so a new student does not see five rows of "0 RP"
+  const active = fields.filter((f) => f.answered > 0 || f.rp > 0);
+  const shown = active.slice(0, 5);
+  const notStarted = fields.filter((f) => !(f.answered > 0 || f.rp > 0));
+  const notStartedLevels = new Set(notStarted.map((f) => f.target));
+  const anyAnswers = active.length > 0;
   const weakest = fields.find((f) => f.weakest);
   return (
     <section aria-label="Your fields" className={card}>
@@ -119,7 +118,7 @@ export function FieldsCard({ fields }: { fields: FieldInfo[] }) {
         <h3 className={cardTitle}>Your fields</h3>
         <Link href="/dashboard/stats" className={cardLink}>Statistics →</Link>
       </div>
-      <ul className="mt-3 space-y-2.5">
+      <ul className={shown.length > 0 ? "mt-3 space-y-2.5" : "hidden"}>
         {shown.map((f) => (
           <li key={f.id} className="text-xs">
             <div className="flex items-baseline justify-between gap-2">
@@ -137,6 +136,25 @@ export function FieldsCard({ fields }: { fields: FieldInfo[] }) {
           </li>
         ))}
       </ul>
+      {notStarted.length > 0 && (
+        <div className={`text-xs ${shown.length > 0 ? "mt-3 border-t border-slate-100 pt-3" : "mt-3"}`}>
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-slate-500">{shown.length > 0 ? "Not started yet" : "No answers yet"}</span>
+            {notStartedLevels.size === 1 && (
+              <span className="tnum flex-shrink-0 text-slate-500" title="The level recommendations start from">Lv {notStarted[0].target}</span>
+            )}
+          </div>
+          <p className="mt-0.5 leading-relaxed text-slate-700">
+            {notStarted.map((f, i) => (
+              <span key={f.id}>
+                {i > 0 && ", "}
+                {f.name}
+                {notStartedLevels.size > 1 && <span className="tnum text-slate-500"> (Lv {f.target})</span>}
+              </span>
+            ))}
+          </p>
+        </div>
+      )}
       <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
         {weakest
           ? `${weakest.name} has your lowest correct rate. Recommendations still follow your level there.`

@@ -25,6 +25,7 @@ import Header from "@/components/header";
 import Footer from "@/components/footer";
 
 import SideNav from "@/components/SideNav";
+import { PROBLEM_SEARCH_EVENT } from "@/components/appNav";
 
 // Home page version. The redesign (components/home/) replaces User_home_page.
 // To roll back, set this to false. Either version can also be opened with ?home=classic or ?home=new.
@@ -86,9 +87,14 @@ export default function MathQuestUIMock() {
       }
     };
 
+    // The header search opens Problems (the words are already in the address; src/components/appNav.ts)
+    const openProblems = () => setPage("problems");
+
     window.addEventListener('navigate-to-page', handleNavigate as EventListener);
+    window.addEventListener(PROBLEM_SEARCH_EVENT, openProblems);
     return () => {
       window.removeEventListener('navigate-to-page', handleNavigate as EventListener);
+      window.removeEventListener(PROBLEM_SEARCH_EVENT, openProblems);
     };
   }, []);
 
@@ -103,25 +109,26 @@ export default function MathQuestUIMock() {
         <SideNav active={page} onChange={setPage} isAdmin={session?.user?.role === 'admin'} />
 
         {/* Main Content Area */}
-        <main className="flex-1 overflow-auto">
-          {/* Conditional Rendering based on active page */}
-          {page === "dashboard" && (useNewHome ? <HomeDashboard /> : <UserHomePage />)}
-          {page === "skill-tree" && <SkillTree />}
-          {page === "problems" && <Problems />}
-          {page === "community" && urlReady && (
-            <Community activeTab={communityTab} onTabChange={(t) => {
-              // A new tab starts with an empty search, the default sort and page 1
-              const sp = new URLSearchParams(window.location.search);
-              COMMUNITY_LIST_PARAMS.forEach((k) => sp.delete(k));
-              window.history.replaceState(window.history.state, "", `${window.location.pathname}${sp.size ? `?${sp}` : ""}`);
-              setCommunityTab(t);
-            }} />
-          )}
-        </main>
+        {/* The footer sits in the content column, so the sticky left menu is never pushed up by it at the bottom */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <main className="flex-1 overflow-auto">
+            {/* Conditional Rendering based on active page */}
+            {page === "dashboard" && (useNewHome ? <HomeDashboard /> : <UserHomePage />)}
+            {page === "skill-tree" && <SkillTree />}
+            {page === "problems" && <Problems />}
+            {page === "community" && urlReady && (
+              <Community activeTab={communityTab} onTabChange={(t) => {
+                // A new tab starts with an empty search, the default sort and page 1
+                const sp = new URLSearchParams(window.location.search);
+                COMMUNITY_LIST_PARAMS.forEach((k) => sp.delete(k));
+                window.history.replaceState(window.history.state, "", `${window.location.pathname}${sp.size ? `?${sp}` : ""}`);
+                setCommunityTab(t);
+              }} />
+            )}
+          </main>
+          <Footer compact />
+        </div>
       </div>
-
-      {/* Footer */}
-      <Footer />
     </div>
   );
 }

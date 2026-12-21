@@ -7,6 +7,7 @@
 // Everything comes from one request, GET /api/home (src/lib/homeFeed.ts); the full list is on the Problems page.
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useSession } from "next-auth/react";
 import { Dialog } from "@/components/ui/dialog";
 import { ListPlus } from "lucide-react";
 import { ProblemDialog, convertSupabaseProblem, type ProblemDisplay } from "@/components/ProblemDialog";
@@ -33,11 +34,35 @@ function Section({ title, sub, children }: { title: string; sub?: string; childr
   );
 }
 
+/** "Good morning, name" and today's date: the page title (moved here from the header, 2026-12-22).
+ *  Set after mount, since it depends on the viewer's local time, which the server does not know. */
+function Greeting() {
+  const { data: session } = useSession();
+  const [now, setNow] = useState<{ text: string; date: string } | null>(null);
+  useEffect(() => {
+    const hour = new Date().getHours();
+    setNow({
+      text: hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening",
+      date: new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }),
+    });
+  }, []);
+  const firstName = session?.user?.name?.split(" ")[0];
+  return (
+    <div className="mb-4 flex min-h-7 flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+      <h1 className="text-lg font-semibold tracking-tight text-slate-900">
+        {now ? `${now.text}${firstName ? `, ${firstName}` : ""}` : <span className="sr-only">Home</span>}
+      </h1>
+      {now && <span className="text-xs text-slate-500">{now.date}</span>}
+    </div>
+  );
+}
+
 /** Grey blocks in the page's shape while it loads */
 function HomeSkeleton() {
   const block = "animate-pulse rounded-md border border-slate-200 bg-white";
   return (
     <div className="mx-auto w-full max-w-[1280px] p-4 sm:p-6 lg:p-8" aria-busy="true" aria-label="Loading your home page">
+      <Greeting />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-6">
           <div className={`${block} h-[300px]`} />
@@ -175,6 +200,7 @@ export default function HomeDashboard() {
 
   return (
     <div className="mx-auto w-full max-w-[1280px] p-4 sm:p-6 lg:p-8">
+      <Greeting />
       {feed.stage === "new" && (
         <p className="mb-4 text-sm text-slate-500">
           <span className="font-medium text-slate-900">Welcome to Math Quest.</span> Start with a short warm-up. Each ladder climbs one idea at a time.
@@ -182,8 +208,8 @@ export default function HomeDashboard() {
       )}
       {openError && <p role="alert" className="mb-4 text-sm text-red-700">{openError}</p>}
 
-      {/* Key numbers: in the left sidebar on wide screens, one short line here otherwise */}
-      <div className="mb-4 xl:hidden">
+      {/* Key numbers: in the left menu from 1024px wide, one short line here otherwise */}
+      <div className="mb-4 lg:hidden">
         <SidebarStats variant="compact" />
       </div>
 

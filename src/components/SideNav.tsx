@@ -1,52 +1,56 @@
 "use client"
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Network, Users, BookOpen, Home, LineChart, ShieldAlert, ClipboardCheck } from "lucide-react";
+import { ShieldAlert, ClipboardCheck } from "lucide-react";
 import { canReview } from "@/lib/roles";
 import { signOut, useSession } from "next-auth/react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { SidebarStats } from "@/components/home/StatStrip";
+import { useRouter } from "next/navigation";
+import { SidebarStats, STATS_CHANGED_EVENT } from "@/components/home/StatStrip";
+import { APP_PAGES, goToAppPage, type AppPage } from "@/components/appNav";
+import { sharedJson } from "@/lib/sharedFetch";
 
-export const SIDENAV_SLOT_ID = "sidenav-page-slot";
-
+// The left menu, from 1024px wide. Narrower screens get the same pages in the header menu (src/components/header.tsx).
+// It stays in place while the page scrolls (sticky below the 57px header).
 export default function SideNav({ active, onChange, isAdmin }: { active: string; onChange?: (k: string) => void, isAdmin: boolean }) {
   const { data: session } = useSession();
   const router = useRouter();
-  const pathname = usePathname();
 
-  const items = [
-    { key: "dashboard", label: "Home", icon: <Home className="h-4 w-4" />, href: "/dashboard" },
-    { key: "skill-tree", label: "Skill Tree", icon: <Network className="h-4 w-4" />, href: "/dashboard" },
-    { key: "problems", label: "Problems", icon: <BookOpen className="h-4 w-4" />, href: "/dashboard" },
-    { key: "stats", label: "Stats", icon: <LineChart className="h-4 w-4" />, href: "/dashboard/stats" },
-    { key: "community", label: "Community", icon: <Users className="h-4 w-4" />, href: "/dashboard" },
-  ];
+  // Level and tier under the name (not the email address, which others could read off a shared or classroom screen).
+  // Same request as the numbers above it (src/lib/sharedFetch.ts).
+  const [rank, setRank] = useState<string | null>(null);
+  useEffect(() => {
+    if (!session?.user) return;
+    const load = (fresh: boolean) =>
+      sharedJson<{ user_stats?: { current_level?: number; tier?: string } }>("/api/user/profile", { fresh })
+        .then((p) => {
+          const s = p?.user_stats;
+          setRank(s ? `Level ${s.current_level ?? 1}${s.tier ? ` · ${s.tier}` : ""}` : null);
+        })
+        .catch(() => {});
+    load(false);
+    const reload = () => load(true);
+    window.addEventListener(STATS_CHANGED_EVENT, reload);
+    return () => window.removeEventListener(STATS_CHANGED_EVENT, reload);
+  }, [session?.user]);
 
-  const handleNav = (item: typeof items[0]) => {
-    if (item.href !== pathname && item.href.includes("stats")) {
-      router.push(item.href);
-    } else if (pathname !== "/dashboard" && item.href === "/dashboard") {
-      // Need to go back to dashboard SPA and ideally trigger tab change. 
-      // A simple push works but forgets the tab, which is fine since "Home" is the default anyway.
-      // If we clicked something else like "problems", we could pass a query like ?tab=problems.
-      router.push(item.key === "dashboard" ? "/dashboard" : `/dashboard?page=${item.key}`);
-    } else {
-      if (onChange) onChange(item.key);
-    }
+  const handleNav = (key: AppPage) => {
+    // Inside the dashboard the page switches in place; elsewhere it navigates (src/components/appNav.ts)
+    if (onChange && key !== "stats" && window.location.pathname === "/dashboard") onChange(key);
+    else goToAppPage(key, router.push);
   };
 
   return (
-    <nav className="hidden min-h-[calc(100vh-56px)] w-64 shrink-0 flex-col border-r border-slate-200 bg-white px-3 py-4 xl:flex">
+    <nav aria-label="Pages" className="sticky top-[57px] hidden h-[calc(100vh-57px)] w-56 shrink-0 flex-col self-start overflow-y-auto border-r border-slate-200 bg-white px-3 py-4 lg:flex xl:w-64">
       {/* Navigation Menu Items */}
       <div className="space-y-0.5">
-        {items.map((it) => {
-          const isActive = active === it.key;
+        {APP_PAGES.map(({ key, label, icon: Icon }) => {
+          const isActive = active === key;
           return (
             <button
-              key={it.key}
-              onClick={() => handleNav(it)}
+              key={key}
+              onClick={() => handleNav(key)}
               aria-current={isActive ? "page" : undefined}
               className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors ${
                 isActive
@@ -54,8 +58,8 @@ export default function SideNav({ active, onChange, isAdmin }: { active: string;
                   : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
               }`}
             >
-              <span className={isActive ? "text-slate-900" : "text-slate-400"}>{it.icon}</span>
-              <span>{it.label}</span>
+              <Icon className={`h-4 w-4 ${isActive ? "text-slate-900" : "text-slate-400"}`} aria-hidden />
+              <span>{label}</span>
             </button>
           );
         })}
@@ -87,9 +91,6 @@ export default function SideNav({ active, onChange, isAdmin }: { active: string;
         </div>
       )}
 
-      {/* The Home dashboard puts its Getting started / Activity / Top solvers cards here (HomeDashboard, createPortal) */}
-      <div id={SIDENAV_SLOT_ID} className="mt-4 space-y-3 empty:hidden" />
-
       {/* Signed-in user */}
       <div className="mt-auto border-t border-slate-100 pt-3">
         <div className="flex items-center gap-2.5 px-1">
@@ -102,7 +103,7 @@ export default function SideNav({ active, onChange, isAdmin }: { active: string;
           </Avatar>
           <div className="min-w-0">
             <div className="truncate text-sm font-medium text-slate-900">{session?.user?.name || "…"}</div>
-            <div className="truncate text-xs text-slate-500">{session?.user?.email || ""}</div>
+            {rank && <div className="truncate text-xs text-slate-500">{rank}</div>}
           </div>
         </div>
         <Button

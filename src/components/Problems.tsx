@@ -19,6 +19,7 @@ import { Pagination } from "@/components/admin/Pagination";
 import { STATS_CHANGED_EVENT } from "@/components/home/StatStrip";
 
 /** Address parts this list owns (the dashboard drops them when another page opens) */
+import { PROBLEM_SEARCH_EVENT } from "@/components/appNav";
 export const PROBLEM_LIST_PARAMS = ["search", "kind", "topic", "level", "status", "order", "pg", "per"];
 
 type Kind = "all" | "challenge" | "step";
@@ -134,6 +135,17 @@ export default function Problems() {
   const update = useCallback((patch: Partial<Filters>) => {
     setFilters((f) => ({ ...f, page: 1, ...patch }));
   }, []);
+
+  // The header search, while this page is already open (src/components/appNav.ts)
+  useEffect(() => {
+    const onSearch = (e: Event) => {
+      const q = String((e as CustomEvent<{ q?: string }>).detail?.q ?? "");
+      setSearchText(q);
+      update({ q });
+    };
+    window.addEventListener(PROBLEM_SEARCH_EVENT, onSearch);
+    return () => window.removeEventListener(PROBLEM_SEARCH_EVENT, onSearch);
+  }, [update]);
 
   // Search waits for a pause in typing
   useEffect(() => {

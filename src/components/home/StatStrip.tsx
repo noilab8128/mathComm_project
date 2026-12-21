@@ -1,6 +1,6 @@
 "use client"
 // Key numbers: solved, rating, streak, level.
-//  - SidebarStats: a 4x1 column in the left sidebar (SideNav), on wide screens
+//  - SidebarStats: a 2x2 block in the left sidebar (SideNav), from 1024px wide
 //  - StatStrip variant="row": a 1x4 row with sub-lines
 //  - StatStrip variant="compact": one short line of four numbers, on the Home page where the sidebar is hidden
 import React, { useCallback, useEffect, useState } from "react";
@@ -29,12 +29,10 @@ function Cell({ label, children, sub, variant }: { label: string; children: Reac
   }
   if (variant === "column") {
     return (
-      <div className="flex items-center justify-between gap-2 px-3 py-2.5">
-        <div className="min-w-0">
-          <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">{label}</div>
-          {sub && <div className="mt-0.5 truncate text-[11px] text-slate-500">{sub}</div>}
-        </div>
-        <div className="tnum text-lg font-semibold tracking-tight text-slate-900">{children}</div>
+      <div className="min-w-0 px-3 py-2">
+        <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">{label}</div>
+        <div className="tnum text-lg font-semibold leading-snug tracking-tight text-slate-900">{children}</div>
+        {sub && <div className="truncate text-[11px] text-slate-500">{sub}</div>}
       </div>
     );
   }
@@ -66,22 +64,28 @@ export function StatStrip({ stats, solvedCount, variant = "row" }: { stats?: Use
     );
   }
 
-  const level = (
-    <div className={column ? "px-3 py-2.5" : "min-w-0 px-5 py-4"}>
-      <div className="flex items-baseline justify-between gap-2">
-        <div className={`${column ? "text-[10px]" : "text-[11px]"} font-medium uppercase tracking-[0.08em] text-slate-500`}>Level</div>
-        {column ? (
-          <div className="tnum text-lg font-semibold tracking-tight text-slate-900">{s.current_level}</div>
-        ) : (
-          <Link href="/dashboard/stats" className="text-[11px] text-slate-500 hover:text-slate-900">Statistics →</Link>
-        )}
+  const toNext = Math.max(0, levelEnd - s.total_xp);
+  const level = column ? (
+    <div className="min-w-0 px-3 py-2" title={`${toNext} XP to level ${s.current_level + 1}`}>
+      <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">Level</div>
+      <div className="tnum text-lg font-semibold leading-snug tracking-tight text-slate-900">{s.current_level}</div>
+      <div className="mt-1 h-1 bg-slate-100" aria-hidden>
+        <div className="h-1 bg-slate-900" style={{ width: `${pct}%` }} />
       </div>
-      {!column && <div className="tnum mt-1 text-2xl font-semibold tracking-tight text-slate-900">{s.current_level}</div>}
+      <div className="tnum mt-0.5 truncate text-[11px] text-slate-500">{toNext} XP to next</div>
+    </div>
+  ) : (
+    <div className="min-w-0 px-5 py-4">
+      <div className="flex items-baseline justify-between gap-2">
+        <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-slate-500">Level</div>
+        <Link href="/dashboard/stats" className="text-[11px] text-slate-500 hover:text-slate-900">Statistics →</Link>
+      </div>
+      <div className="tnum mt-1 text-2xl font-semibold tracking-tight text-slate-900">{s.current_level}</div>
       <div className="mt-1.5 h-1 bg-slate-100" aria-hidden>
         <div className="h-1 bg-slate-900" style={{ width: `${pct}%` }} />
       </div>
-      <div className={`tnum mt-1 truncate ${column ? "text-[11px]" : "text-xs"} text-slate-500`}>
-        {Math.max(0, levelEnd - s.total_xp)} XP to level {s.current_level + 1}
+      <div className="tnum mt-1 truncate text-xs text-slate-500">
+        {toNext} XP to level {s.current_level + 1}
       </div>
     </div>
   );
@@ -91,7 +95,7 @@ export function StatStrip({ stats, solvedCount, variant = "row" }: { stats?: Use
       aria-label="Your progress"
       className={
         column
-          ? "divide-y divide-slate-200 rounded-md border border-slate-200 bg-white"
+          ? "grid grid-cols-2 rounded-md border border-slate-200 bg-white [&>*:nth-child(-n+2)]:border-b [&>*:nth-child(odd)]:border-r [&>*]:border-slate-200"
           : "grid grid-cols-2 divide-slate-200 rounded-md border border-slate-200 bg-white md:grid-cols-4 md:divide-x [&>*:nth-child(-n+2)]:border-b [&>*:nth-child(-n+2)]:border-slate-200 md:[&>*:nth-child(-n+2)]:border-b-0"
       }
     >
@@ -101,7 +105,7 @@ export function StatStrip({ stats, solvedCount, variant = "row" }: { stats?: Use
       <Cell variant={variant} label="Rating" sub={s.tier}>
         {s.ranking_points}
       </Cell>
-      <Cell variant={variant} label="Streak" sub={s.longest_streak > 0 ? `best ${s.longest_streak} days` : "days in a row"}>
+      <Cell variant={variant} label="Streak" sub={s.longest_streak > 0 ? `best ${s.longest_streak}${column ? "" : " days"}` : "days in a row"}>
         {s.current_streak}
       </Cell>
       {level}

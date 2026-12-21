@@ -81,29 +81,32 @@ export default function StatsPage() {
       <Header />
       <div className="flex flex-1">
         <SideNav active="stats" isAdmin={session?.user?.role === 'admin'} />
-        <main className="flex-1 overflow-auto p-4 lg:p-6 pb-20">
-          <div className="max-w-6xl mx-auto space-y-4">
-            <div>
-              <h1 className="text-xl font-semibold tracking-tight text-slate-900">Statistics</h1>
-              <p className="text-muted-foreground text-sm mt-0.5">Your level, rating, fields and practice, from your own answers.</p>
-            </div>
+        {/* The footer sits in the content column, so the sticky left menu is never pushed up by it at the bottom */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <main className="flex-1 overflow-auto p-4 lg:p-6 pb-20">
+            <div className="max-w-6xl mx-auto space-y-4">
+              <div>
+                <h1 className="text-xl font-semibold tracking-tight text-slate-900">Statistics</h1>
+                <p className="text-muted-foreground text-sm mt-0.5">Your level, rating, fields and practice, from your own answers.</p>
+              </div>
 
-            {loading ? (
-              <div className="flex flex-col items-center justify-center py-20 px-4 text-center">
-                <Loader2 className="h-8 w-8 animate-spin text-slate-500 mb-4" />
-                <p className="text-sm text-slate-500">Compiling your performance metrics...</p>
-              </div>
-            ) : !data ? (
-              <div className="text-center py-20 bg-slate-50 rounded-lg border border-slate-100">
-                <p className="text-slate-500">Failed to load statistics.</p>
-              </div>
-            ) : (
-              <StatsBody data={data} activeFields={activeFields} toggleField={toggleField} />
-            )}
-          </div>
-        </main>
+              {loading ? (
+                <div className="flex flex-col items-center justify-center py-20 px-4 text-center">
+                  <Loader2 className="h-8 w-8 animate-spin text-slate-500 mb-4" />
+                  <p className="text-sm text-slate-500">Compiling your performance metrics...</p>
+                </div>
+              ) : !data ? (
+                <div className="text-center py-20 bg-slate-50 rounded-lg border border-slate-100">
+                  <p className="text-slate-500">Failed to load statistics.</p>
+                </div>
+              ) : (
+                <StatsBody data={data} activeFields={activeFields} toggleField={toggleField} />
+              )}
+            </div>
+          </main>
+          <Footer compact />
+        </div>
       </div>
-      <Footer />
     </div>
   );
 }

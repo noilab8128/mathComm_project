@@ -92,20 +92,21 @@ export function LadderRows({
               <FeedDots ladder={ladder} />
               <span className="tnum text-xs text-slate-500">{ladder.solvedCount}/{ladder.steps.length}</span>
             </div>
-            <span className="tnum hidden text-xs text-slate-500 sm:block" title="Difficulty of the first step and of the Challenge">
-              {first} → {last}
+            <span className="tnum hidden whitespace-nowrap text-xs text-slate-500 sm:block" title={`Level ${first} at the first step, up to ${last} at the Challenge`}>
+              <span className="sr-only">Levels </span>Lv {first}→{last}
             </span>
             <div className="col-start-2 row-start-1 flex items-center justify-end gap-1 sm:col-start-auto sm:row-start-auto">
               {queue && (
                 <button
                   type="button"
                   onClick={() => queue.onToggle(ladder)}
-                  className="rounded-md p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                  className={`flex items-center gap-1 rounded-md p-2 text-xs transition-colors hover:bg-slate-100 sm:px-2 ${queued ? "text-slate-800" : "text-slate-500 hover:text-slate-800"}`}
                   title={queued ? "Remove from My queue" : "Save to My queue"}
                   aria-label={queued ? `Remove ${ladder.name} from My queue` : `Save ${ladder.name} to My queue`}
                   aria-pressed={queued}
                 >
-                  {queued ? <ListChecks className="h-4 w-4 text-slate-800" aria-hidden /> : <ListPlus className="h-4 w-4" aria-hidden />}
+                  {queued ? <ListChecks className="h-4 w-4" aria-hidden /> : <ListPlus className="h-4 w-4" aria-hidden />}
+                  <span className="hidden sm:inline" aria-hidden>{queued ? "Saved" : "Save"}</span>
                 </button>
               )}
               <Button size="sm" variant="outline" className="h-8 min-w-[80px] text-[13px]" onClick={() => onOpen(target)} disabled={opening === target}>
