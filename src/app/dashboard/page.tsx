@@ -8,7 +8,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Crown, Network, Users, Brain, Home, LineChart } from "lucide-react";
 import UserHomePage from "@/components/User_home_page";
 import HomeDashboard from "@/components/home/HomeDashboard";
-import Problems from "@/components/Problems";
+import Problems, { PROBLEM_LIST_PARAMS } from "@/components/Problems";
 import Stats from "@/components/Stats";
 import Community, { CommunityTab, COMMUNITY_TABS } from "@/components/Community";
 import { COMMUNITY_LIST_PARAMS } from "@/components/Discussions";
@@ -53,6 +53,9 @@ export default function MathQuestUIMock() {
       setPage("community");
       const tab = sp.get("tab");
       if (tab && COMMUNITY_TABS.includes(tab as CommunityTab)) setCommunityTab(tab as CommunityTab);
+    } else if (sp.get("page") === "problems" || sp.get("page") === "skill-tree") {
+      // The Problems list keeps its search, filters and page in the address too (src/components/Problems.tsx)
+      setPage(sp.get("page")!);
     }
     setUrlReady(true);
   }, []);
@@ -66,8 +69,11 @@ export default function MathQuestUIMock() {
       else sp.set("tab", communityTab);
     } else {
       // Leaving Community drops its address parts (list search, sort and page too)
-      for (const k of ["page", "tab", ...COMMUNITY_LIST_PARAMS]) sp.delete(k);
+      for (const k of ["tab", ...COMMUNITY_LIST_PARAMS]) sp.delete(k);
+      if (page === "problems" || page === "skill-tree") sp.set("page", page);
+      else sp.delete("page");
     }
+    if (page !== "problems") for (const k of PROBLEM_LIST_PARAMS) sp.delete(k);
     const next = `${window.location.pathname}${sp.size ? `?${sp}` : ""}`;
     if (next !== `${window.location.pathname}${window.location.search}`) window.history.replaceState(window.history.state, "", next);
   }, [urlReady, page, communityTab]);

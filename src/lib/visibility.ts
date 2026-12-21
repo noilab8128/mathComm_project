@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
  * Whether students can see problems, asked the way students ask: with the public key, so the answer follows the
  * database rule (supabase/sql/problem_visibility.sql) exactly. Server only.
  */
-function publicClient() {
+export function publicClient() {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     return url && anonKey ? createClient(url, anonKey, { auth: { persistSession: false } }) : null;

@@ -31,7 +31,7 @@ export default function SideNav({ active, onChange, isAdmin }: { active: string;
       // Need to go back to dashboard SPA and ideally trigger tab change. 
       // A simple push works but forgets the tab, which is fine since "Home" is the default anyway.
       // If we clicked something else like "problems", we could pass a query like ?tab=problems.
-      router.push(`/dashboard?tab=${item.key}`);
+      router.push(item.key === "dashboard" ? "/dashboard" : `/dashboard?page=${item.key}`);
     } else {
       if (onChange) onChange(item.key);
     }
