@@ -1,27 +1,24 @@
 "use client"
+// Home's right column (below the lists on small screens): Today, Getting started (new users), Your fields,
+// Community, New ladders. Data from GET /api/home (src/lib/homeFeedTypes.ts).
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Progress } from "@/components/ui/progress";
-import { CheckCircle2, Circle, ClipboardCheck, Flame, Heart, Loader2, Lock, Trophy, X } from "lucide-react";
-import { useSession } from "next-auth/react";
-import { canReview } from "@/lib/roles";
-import type { CategoryStat, UserStage, UserStats } from "./useHomeData";
+import { CheckCircle2, Circle, Flame, MessageSquare, Sparkles, X } from "lucide-react";
+import type { CommunityNote, CommunityPostLink, FeedLadder, FieldInfo, TodayInfo } from "@/lib/homeFeedTypes";
+import { timeAgo } from "./FeedLists";
 
 const card = "rounded-md border border-slate-200 bg-white p-4";
 const cardTitle = "text-[13px] font-semibold text-slate-900";
+const cardLink = "text-[11px] text-slate-500 hover:text-slate-900";
 
 // ---------------------------------------------------------------------------
-// Getting started — replaces the empty stats for brand-new users
+// Getting started — for new users (fewer than 3 solved), until hidden
 // ---------------------------------------------------------------------------
 const CHECKLIST_DISMISSED_KEY = "mq-home-checklist-dismissed";
 
-export function GettingStartedCard({
-  steps,
-  onDismiss,
-}: {
-  steps: { label: string; done: boolean }[];
-  onDismiss: () => void;
-}) {
+export function GettingStartedCard({ steps, onDismiss }: { steps: { label: string; done: boolean }[]; onDismiss: () => void }) {
   const doneCount = steps.filter((s) => s.done).length;
   return (
     <div className={card}>
@@ -30,16 +27,16 @@ export function GettingStartedCard({
           <h3 className={cardTitle}>Getting started</h3>
           <div className="tnum mt-0.5 text-xs text-slate-500">{doneCount} of {steps.length} done</div>
         </div>
-        <button onClick={onDismiss} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" title="Hide">
-          <X className="h-4 w-4" />
+        <button type="button" onClick={onDismiss} className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" title="Hide" aria-label="Hide Getting started">
+          <X className="h-4 w-4" aria-hidden />
         </button>
       </div>
       <Progress value={(doneCount / steps.length) * 100} className="mt-3 h-1 rounded-none bg-slate-100 [&>div]:bg-slate-900" />
       <ul className="mt-3 space-y-2">
         {steps.map((s) => (
           <li key={s.label} className={`flex items-center gap-2 text-sm ${s.done ? "text-slate-400 line-through" : "text-slate-700"}`}>
-            {s.done ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <Circle className="h-4 w-4 text-slate-300" />}
-            {s.label}
+            {s.done ? <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden /> : <Circle className="h-4 w-4 text-slate-300" aria-hidden />}
+            <span>{s.label}{s.done && <span className="sr-only"> (done)</span>}</span>
           </li>
         ))}
       </ul>
@@ -68,161 +65,170 @@ export function useChecklistDismissed() {
 }
 
 // ---------------------------------------------------------------------------
-// Progress — level, tier, streak
+// Today — the daily goal and the streak (days in a row with an answer, Korean date)
 // ---------------------------------------------------------------------------
-export function ProgressCard({ stats, solvedCount, stage }: { stats?: UserStats; solvedCount: number; stage: UserStage }) {
-  const s = stats ?? {
-    current_level: 1, total_xp: 0, ranking_points: 0, tier: "Bronze III",
-    current_streak: 0, longest_streak: 0, problems_solved: 0, problems_attempted: 0,
-  };
-  // Level L starts at (L-1)^2 * 100 XP (see lib/progression.ts)
-  const levelStart = Math.pow(s.current_level - 1, 2) * 100;
-  const levelEnd = Math.pow(s.current_level, 2) * 100;
-  const pct = Math.min(100, Math.max(0, ((s.total_xp - levelStart) / (levelEnd - levelStart)) * 100));
-  const accuracy = s.problems_attempted > 0 ? Math.round((s.problems_solved / s.problems_attempted) * 100) : null;
-
+export function TodayCard({ today }: { today: TodayInfo }) {
+  const { solvedToday, goal, currentStreak, longestStreak, activeToday } = today;
+  const done = solvedToday >= goal;
+  const message = done
+    ? `Today's goal is done. ${currentStreak > 1 ? `${currentStreak} days in a row.` : "Come back tomorrow to start a streak."}`
+    : currentStreak > 0 && !activeToday
+      ? `Answer a problem today to keep your ${currentStreak}-day streak.`
+      : currentStreak > 0
+        ? `Streak kept today. Solve ${goal - solvedToday} problem${goal - solvedToday === 1 ? "" : "s"} to reach today's goal.`
+        : `Solve ${goal} problem${goal === 1 ? "" : "s"} today to start a streak.`;
   return (
-    <div className={card}>
+    <section aria-label="Today" className={card}>
       <div className="flex items-baseline justify-between">
-        <h3 className={cardTitle}>Progress</h3>
-        <span className="rounded border border-slate-200 px-1.5 py-px text-[11px] text-slate-600">{s.tier}</span>
+        <h3 className={cardTitle}>Today</h3>
+        <span className="tnum text-xs text-slate-500">{Math.min(solvedToday, goal)}/{goal} solved</span>
       </div>
-
-      <dl className="tnum mt-3 grid grid-cols-3 gap-2 text-center">
-        <div className="rounded border border-slate-100 bg-slate-50 py-2">
-          <dt className="text-[11px] text-slate-500">Level</dt>
-          <dd className="text-lg font-semibold text-slate-900">{s.current_level}</dd>
-        </div>
-        <div className="rounded border border-slate-100 bg-slate-50 py-2">
-          <dt className="text-[11px] text-slate-500">Solved</dt>
-          <dd className="text-lg font-semibold text-slate-900">{solvedCount}</dd>
-        </div>
-        <div className="rounded border border-slate-100 bg-slate-50 py-2">
-          <dt className="text-[11px] text-slate-500">Rating</dt>
-          <dd className="text-lg font-semibold text-slate-900">{s.ranking_points}</dd>
-        </div>
-      </dl>
-
-      <div className="mt-3">
-        <div className="flex justify-between text-[11px] text-slate-500">
-          <span>Level {s.current_level}</span>
-          <span className="tnum">{levelEnd - s.total_xp} XP to level {s.current_level + 1}</span>
-        </div>
-        <Progress value={pct} className="mt-1 h-1 rounded-none bg-slate-100 [&>div]:bg-slate-900" />
-      </div>
-
-      <div className="mt-3 grid grid-cols-2 gap-y-1.5 border-t border-slate-100 pt-3 text-xs text-slate-500">
-        <div className="flex items-center gap-1.5">
-          <Flame className={`h-3.5 w-3.5 ${s.current_streak > 0 ? "text-slate-700" : "text-slate-300"}`} />
-          Streak <span className="font-medium text-slate-900">{s.current_streak}</span>
-        </div>
-        {stage === "heavy" ? (
-          <div className="text-right">
-            Accuracy <span className="font-medium text-slate-900">{accuracy ?? "–"}{accuracy !== null && "%"}</span>
+      <div className="mt-3 flex items-center gap-3">
+        <span className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full ${currentStreak > 0 ? "bg-amber-50 text-amber-600" : "bg-slate-100 text-slate-400"}`} aria-hidden>
+          <Flame className="h-5 w-5" />
+        </span>
+        <div className="min-w-0">
+          <div className="tnum text-lg font-semibold leading-tight text-slate-900">
+            {currentStreak} day{currentStreak === 1 ? "" : "s"}
           </div>
-        ) : (
-          <div className="text-right">
-            Best <span className="font-medium text-slate-900">{s.longest_streak}</span>
-          </div>
-        )}
+          <div className="tnum text-xs text-slate-500">streak · best {longestStreak}</div>
+        </div>
       </div>
-      {s.current_streak === 0 && (
-        <p className="mt-2 text-xs text-slate-500">Solve one problem today to start a streak.</p>
-      )}
-      <Link href="/dashboard/stats" className="mt-3 inline-block text-xs font-medium text-blue-800 hover:underline">
-        Full statistics →
-      </Link>
-    </div>
+      <div className="mt-3 h-1.5 bg-slate-100" role="progressbar" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={Math.min(solvedToday, goal)} aria-label="Today's goal">
+        <div className={`h-1.5 ${done ? "bg-emerald-600" : "bg-slate-900"}`} style={{ width: `${Math.min(100, (solvedToday / goal) * 100)}%` }} />
+      </div>
+      <p className="mt-2 text-xs leading-relaxed text-slate-600">
+        {done && <CheckCircle2 className="mr-1 inline h-3.5 w-3.5 align-[-2px] text-emerald-600" aria-hidden />}
+        {message}
+      </p>
+    </section>
   );
 }
 
-export function MasteryCard({ stats }: { stats: CategoryStat[] }) {
-  const top = [...stats].sort((a, b) => b.ranking_points - a.ranking_points).slice(0, 5);
-  if (top.length === 0) return null;
-  const max = Math.max(...top.map((t) => t.ranking_points), 1);
+// ---------------------------------------------------------------------------
+// Your fields — rating per field, the level recommendations aim at, the weakest field
+// ---------------------------------------------------------------------------
+export function FieldsCard({ fields }: { fields: FieldInfo[] }) {
+  if (fields.length === 0) return null;
+  const shown = fields.slice(0, 5);
+  const anyAnswers = fields.some((f) => f.answered > 0);
+  const weakest = fields.find((f) => f.weakest);
   return (
-    <div className={card}>
-      <h3 className={cardTitle}>Strongest topics</h3>
-      <div className="mt-3 space-y-3">
-        {top.map((t) => (
-          <div key={t.category_id}>
-            <div className="flex justify-between text-xs">
-              <span className="text-slate-700">{t.category_name || "Unknown"}</span>
-              <span className="tnum font-mono text-slate-500">{t.ranking_points} RP · {t.tier}</span>
-            </div>
-            <div className="mt-1 h-1 bg-slate-100">
-              <div className="h-1 bg-slate-800" style={{ width: `${(t.ranking_points / max) * 100}%` }} />
-            </div>
-          </div>
-        ))}
+    <section aria-label="Your fields" className={card}>
+      <div className="flex items-baseline justify-between">
+        <h3 className={cardTitle}>Your fields</h3>
+        <Link href="/dashboard/stats" className={cardLink}>Statistics →</Link>
       </div>
-    </div>
-  );
-}
-
-export function LeaderboardCard() {
-  const [rows, setRows] = useState<{ name: string; xp: number; streak: number }[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  useEffect(() => {
-    fetch("/api/leaderboard")
-      .then((r) => (r.ok ? r.json() : []))
-      .then((d) => setRows(Array.isArray(d) ? d : []))
-      .catch(() => setRows([]))
-      .finally(() => setIsLoading(false));
-  }, []);
-
-  return (
-    <div className={card}>
-      <h3 className={`flex items-center gap-2 ${cardTitle}`}>
-        <Trophy className="h-3.5 w-3.5 text-slate-400" /> Top solvers
-      </h3>
-      {isLoading ? (
-        <div className="flex justify-center py-4"><Loader2 className="h-4 w-4 animate-spin text-slate-400" /></div>
-      ) : rows.length === 0 ? (
-        <p className="pt-2 text-sm text-slate-500">No one on the board yet.</p>
-      ) : (
-        <ol className="mt-3 space-y-2">
-          {rows.map((u, i) => (
-            <li key={i + u.name} className="flex items-center justify-between gap-2 text-sm">
-              <span className="flex min-w-0 items-center gap-2">
-                <span className="tnum w-5 shrink-0 text-right font-mono text-xs text-slate-400">{i + 1}</span>
-                <span className="truncate text-slate-800">{u.name}</span>
+      <ul className="mt-3 space-y-2.5">
+        {shown.map((f) => (
+          <li key={f.id} className="text-xs">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate text-slate-800" title={f.name}>{f.name}</span>
+                {f.weakest && <span className="flex-shrink-0 rounded border border-amber-200 bg-amber-50 px-1 py-px text-[10px] text-amber-800">Practice</span>}
               </span>
-              <span className="tnum shrink-0 font-mono text-xs text-slate-500">{u.xp} XP</span>
+              <span className="tnum flex-shrink-0 text-slate-500" title={f.targetFrom === "solved" ? "From the problems you solved" : f.targetFrom === "chosen" ? "The level you chose" : "Default level"}>
+                Lv {f.target}
+              </span>
+            </div>
+            <div className="tnum mt-0.5 text-[11px] text-slate-500">
+              {f.tier} · {f.rp} RP{f.answered > 0 ? ` · ${f.accuracy}% correct` : ""}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+        {weakest
+          ? `${weakest.name} has your lowest correct rate. Recommendations still follow your level there.`
+          : anyAnswers
+            ? "Levels follow the problems you solve in each field."
+            : "Levels start from what you chose when signing up and change as you solve problems."}
+      </p>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Community — the latest notes for you, and new posts about problems you are working on
+// ---------------------------------------------------------------------------
+const NOTE_TEXT: Record<CommunityNote["kind"], string> = {
+  comment: "commented on",
+  reply: "replied in",
+  accepted: "accepted your answer in",
+  hidden: "A moderator hid your writing in",
+};
+
+export function CommunityCard({ unread, notes, posts }: { unread: number; notes: CommunityNote[]; posts: CommunityPostLink[] }) {
+  const router = useRouter();
+  const openNote = (n: CommunityNote) => {
+    if (!n.read) fetch("/api/community/notifications", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [n.id] }) }).catch(() => {});
+    if (n.postId) router.push(`/dashboard/community/${n.postId}${n.commentId && n.kind !== "hidden" ? `#comment-${n.commentId}` : ""}`);
+  };
+  const empty = notes.length === 0 && posts.length === 0;
+  return (
+    <section aria-label="Community" className={card}>
+      <div className="flex items-baseline justify-between">
+        <h3 className={`flex items-center gap-1.5 ${cardTitle}`}>
+          Community
+          {unread > 0 && <span className="tnum rounded-full bg-slate-900 px-1.5 text-[10px] font-medium leading-4 text-white">{unread} new</span>}
+        </h3>
+        <Link href="/dashboard?page=community" className={cardLink}>Open →</Link>
+      </div>
+      {empty ? (
+        <p className="mt-2 text-xs leading-relaxed text-slate-500">No new replies. Ask about a problem or help someone else in Community.</p>
+      ) : (
+        <ul className="mt-2 space-y-1">
+          {notes.map((n) => (
+            <li key={n.id}>
+              <button type="button" onClick={() => openNote(n)} className="w-full rounded px-1.5 py-1.5 text-left text-xs hover:bg-slate-50">
+                <span className={`line-clamp-2 ${n.read ? "text-slate-600" : "font-medium text-slate-900"}`}>
+                  {n.kind === "hidden" ? NOTE_TEXT.hidden : `${n.actorName ?? "Someone"} ${NOTE_TEXT[n.kind]}`} &ldquo;{n.postTitle}&rdquo;
+                </span>
+                <span className="text-[11px] text-slate-400">{timeAgo(n.createdAt)}</span>
+              </button>
             </li>
           ))}
-        </ol>
+          {posts.map((p) => (
+            <li key={p.postId}>
+              <Link href={`/dashboard/community/${p.postId}`} className="flex gap-1.5 rounded px-1.5 py-1.5 text-xs hover:bg-slate-50">
+                <MessageSquare className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-slate-400" aria-hidden />
+                <span className="min-w-0">
+                  <span className="line-clamp-2 text-slate-800">{p.title}</span>
+                  <span className="text-[11px] text-slate-400">On {p.problemName} · {p.commentsCount} comment{p.commentsCount === 1 ? "" : "s"} · {timeAgo(p.createdAt)}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       )}
-    </div>
+    </section>
   );
 }
 
-export function SupportCard({ isAdmin }: { isAdmin: boolean }) {
-  // Reviewers (not admins) only get the problem-review pages (src/lib/roles.ts)
-  const { data: session } = useSession();
-  const isReviewerOnly = !isAdmin && canReview(session?.user?.role);
+// ---------------------------------------------------------------------------
+// New ladders — added in the last 7 days, else the latest three
+// ---------------------------------------------------------------------------
+export function NewLaddersCard({ thisWeek, items, onOpen }: { thisWeek: boolean; items: { ladder: FeedLadder; addedAt: string }[]; onOpen: (id: string) => void }) {
+  if (items.length === 0) return null;
   return (
-    <div className="space-y-2 px-1 text-xs text-slate-500">
-      <a
-        href="https://paypal.me/mookwonseo"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="flex items-center gap-1.5 hover:text-slate-900"
-      >
-        <Heart className="h-3.5 w-3.5" /> Support Math Quest
-      </a>
-      {/* Plain links like "Support Math Quest" above: a small Button adds side padding when it holds an icon
-          (has-[>svg]:px-2.5), which pushed these links out of line. */}
-      {isAdmin && (
-        <Link href="/admin/problems" className="flex items-center gap-1.5 hover:text-slate-900">
-          <Lock className="h-3.5 w-3.5" /> Admin
-        </Link>
-      )}
-      {isReviewerOnly && (
-        <Link href="/admin/reviews" className="flex items-center gap-1.5 hover:text-slate-900">
-          <ClipboardCheck className="h-3.5 w-3.5" /> Reviews
-        </Link>
-      )}
-    </div>
+    <section aria-label="New ladders" className={card}>
+      <h3 className={`flex items-center gap-1.5 ${cardTitle}`}>
+        <Sparkles className="h-3.5 w-3.5 text-slate-400" aria-hidden />
+        {thisWeek ? "New this week" : "Recently added"}
+      </h3>
+      {!thisWeek && <p className="mt-0.5 text-[11px] text-slate-500">No new ladders in the last 7 days.</p>}
+      <ul className="mt-2 space-y-1">
+        {items.map(({ ladder, addedAt }) => (
+          <li key={ladder.id}>
+            <button type="button" onClick={() => onOpen(ladder.next?.id ?? ladder.id)} className="w-full rounded px-1.5 py-1.5 text-left text-xs hover:bg-slate-50">
+              <span className="block truncate font-medium text-slate-800">{ladder.name}</span>
+              <span className="text-[11px] text-slate-500">
+                {ladder.topic} · {ladder.steps.length} steps · {new Date(addedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

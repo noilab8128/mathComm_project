@@ -1,7 +1,8 @@
 "use client"
 // Key numbers: solved, rating, streak, level.
 //  - SidebarStats: a 4x1 column in the left sidebar (SideNav), on wide screens
-//  - StatStrip variant="row": a 1x4 row on the dashboard, for screens where the sidebar is hidden
+//  - StatStrip variant="row": a 1x4 row with sub-lines
+//  - StatStrip variant="compact": one short line of four numbers, on the Home page where the sidebar is hidden
 import React, { useCallback, useEffect, useState } from "react";
 import { sharedJson } from "@/lib/sharedFetch";
 import Link from "next/link";
@@ -15,9 +16,17 @@ const EMPTY: UserStats = {
   current_streak: 0, longest_streak: 0, problems_solved: 0, problems_attempted: 0,
 };
 
-type Variant = "row" | "column";
+type Variant = "row" | "column" | "compact";
 
 function Cell({ label, children, sub, variant }: { label: string; children: React.ReactNode; sub?: React.ReactNode; variant: Variant }) {
+  if (variant === "compact") {
+    return (
+      <div className="min-w-0 px-2 py-2 text-center">
+        <div className="tnum text-base font-semibold leading-tight tracking-tight text-slate-900">{children}</div>
+        <div className="truncate text-[10px] font-medium uppercase tracking-[0.06em] text-slate-500">{label}</div>
+      </div>
+    );
+  }
   if (variant === "column") {
     return (
       <div className="flex items-center justify-between gap-2 px-3 py-2.5">
@@ -45,6 +54,17 @@ export function StatStrip({ stats, solvedCount, variant = "row" }: { stats?: Use
   const levelEnd = Math.pow(s.current_level, 2) * 100;
   const pct = Math.min(100, Math.max(0, ((s.total_xp - levelStart) / (levelEnd - levelStart)) * 100));
   const column = variant === "column";
+
+  if (variant === "compact") {
+    return (
+      <Link href="/dashboard/stats" aria-label="Your progress (open Statistics)" className="grid grid-cols-4 divide-x divide-slate-200 rounded-md border border-slate-200 bg-white hover:bg-slate-50">
+        <Cell variant="compact" label="Solved">{solvedCount}</Cell>
+        <Cell variant="compact" label="Rating">{s.ranking_points}</Cell>
+        <Cell variant="compact" label="Streak">{s.current_streak}</Cell>
+        <Cell variant="compact" label={`Level · ${Math.round(pct)}%`}>{s.current_level}</Cell>
+      </Link>
+    );
+  }
 
   const level = (
     <div className={column ? "px-3 py-2.5" : "min-w-0 px-5 py-4"}>
@@ -90,7 +110,7 @@ export function StatStrip({ stats, solvedCount, variant = "row" }: { stats?: Use
 }
 
 /** The stats column for the left sidebar. Loads its own numbers, so it works on every page with the sidebar. */
-export function SidebarStats() {
+export function SidebarStats({ variant = "column" }: { variant?: "column" | "compact" }) {
   const [stats, setStats] = useState<UserStats | undefined>();
   const [solvedCount, setSolvedCount] = useState<number | null>(null);
 
@@ -117,7 +137,8 @@ export function SidebarStats() {
     return () => window.removeEventListener(STATS_CHANGED_EVENT, reload);
   }, [load]);
 
-  if (solvedCount === null) return null;
+  if (solvedCount === null) return variant === "compact" ? <div className="h-[52px] rounded-md border border-slate-200 bg-white" aria-hidden /> : null;
+  if (variant === "compact") return <StatStrip variant="compact" stats={stats} solvedCount={solvedCount} />;
   return (
     <div>
       <StatStrip variant="column" stats={stats} solvedCount={solvedCount} />
