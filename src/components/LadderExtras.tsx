@@ -105,7 +105,8 @@ function ProofCard({ item, index }: { item: Extra; index: number }) {
   );
 }
 
-export function LadderExtras({ problemId }: { problemId: string }) {
+/** stacked: one column, for the problem window's side column (2026-12-23) */
+export function LadderExtras({ problemId, stacked = false }: { problemId: string; stacked?: boolean }) {
   const [items, setItems] = useState<Extra[]>([]);
   const [open, setOpen] = useState<Kind | null>(null);
 
@@ -134,9 +135,9 @@ export function LadderExtras({ problemId }: { problemId: string }) {
   const activeItems = items.filter((i) => i.kind === open);
 
   return (
-    <section aria-label="After this ladder" className="mt-10 border-t border-slate-200 pt-6">
+    <section aria-label="After this ladder" className={stacked ? "mt-6" : "mt-10 border-t border-slate-200 pt-6"}>
       <div className="mb-3 text-[11px] font-medium uppercase tracking-[0.08em] text-slate-500">After this ladder</div>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <div className={`grid grid-cols-1 gap-2 ${stacked ? "" : "sm:grid-cols-3"}`}>
         {sections.map(({ kind, label, icon: Icon }) => {
           const count = items.filter((i) => i.kind === kind).length;
           const isOpen = open === kind;

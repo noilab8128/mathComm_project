@@ -19,8 +19,6 @@ export async function GET() {
             process.env.SUPABASE_SERVICE_ROLE_KEY as string
         );
 
-        console.log("Checking user_likes table for user:", session.user.id);
-        
         const { data, error } = await adminSupabase
             .from("user_likes")
             .select("problem_id")
@@ -40,8 +38,9 @@ export async function GET() {
 }
 
 /**
- * POST /api/user/like
- * Toggles a like for a problem.
+ * POST /api/user/like  { problemId, liked? }
+ * With liked (true/false) sets that state, so a repeated or late request cannot flip it the wrong way (2026-12-23);
+ * without it, toggles. Returns { liked }.
  */
 export async function POST(req: Request) {
     try {
@@ -50,7 +49,7 @@ export async function POST(req: Request) {
             return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
         }
 
-        const { problemId } = await req.json();
+        const { problemId, liked: wanted } = await req.json();
         if (!problemId) {
             return NextResponse.json({ message: "Problem ID is required" }, { status: 400 });
         }
@@ -70,6 +69,10 @@ export async function POST(req: Request) {
         if (checkError) {
           console.error("Like check error:", checkError);
           return NextResponse.json({ message: checkError.message || "Database check failed" }, { status: 500 });
+        }
+
+        if (typeof wanted === "boolean" && wanted === !!existing) {
+            return NextResponse.json({ liked: wanted });
         }
 
         if (existing) {

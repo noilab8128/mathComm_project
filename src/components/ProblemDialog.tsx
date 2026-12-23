@@ -1,12 +1,13 @@
 "use client";
-import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useSession } from "next-auth/react";
-import { DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogClose, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
-import { Send, Loader2, Heart, GitBranch, CheckCircle2, AlertCircle, RefreshCcw } from "lucide-react";
+import { Send, Loader2, Heart, GitBranch, CheckCircle2, AlertCircle, RefreshCcw, ArrowRight, X } from "lucide-react";
 import MathPreview from "@/components/MathPreview";
+import { latexToHtml } from "@/lib/latexHtml";
 import LadderExtras from "@/components/LadderExtras";
 import LadderGuide from "@/components/LadderGuide";
 import ProblemHelp from "@/components/ProblemHelp";
@@ -94,6 +95,25 @@ export function convertSupabaseProblem(sp: SupabaseProblem): ProblemDisplay {
     completes_count: sp.completes_count ?? 0,
   };
 }
+
+/** True from 1024px (Tailwind lg), where the window has its side column */
+function useWideLayout() {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const update = () => setWide(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+  return wide;
+}
+
+/** Sources that are our own ladder sets, not a competition: not shown to students */
+const INTERNAL_SOURCE = /mathquest/i;
+
+/** "Cutting Colours — Step 2" -> "Step 2" (the ladder name is already on screen) */
+const stepName = (title: string) => title.split(" — ").pop() || title;
 
 // -------------------------------------------------------
 // Sub-component: Learning Path Item
@@ -223,11 +243,14 @@ function HierarchyPanel({
   currentId,
   onSelect,
   solvedIds,
+  onPathChange,
 }: {
   openedProblem: ProblemDisplay;
   currentId: string;
   onSelect: (problem: ProblemDisplay) => void;
   solvedIds: Set<string>;
+  /** The problems as shown, final problem first; the window's Next button goes one row up (2026-12-23). */
+  onPathChange?: (shown: ProblemDisplay[]) => void;
 }) {
   const [root, setRoot] = useState<ProblemDisplay>(openedProblem);
   const [routes, setRoutes] = useState<LearningPathRoute[]>([]);
@@ -261,6 +284,13 @@ function HierarchyPanel({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentId, routes]);
 
+  useEffect(() => {
+    if (loading) return;
+    const shown = routes.find((r) => r.id === activeRoute)?.nodes ?? [];
+    onPathChange?.([root, ...shown.map((n) => n.problem)]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, routes, activeRoute, root]);
+
   if (loading) {
     return (
       <div className="flex flex-col items-center py-12 gap-3">
@@ -273,7 +303,7 @@ function HierarchyPanel({
   const nodes = routes.find((r) => r.id === activeRoute)?.nodes ?? [];
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex flex-col">
       {routes.length > 1 && (
         <div className="sticky top-0 z-20 mb-4 bg-slate-50 pb-1">
           <div className="mb-1.5 text-[11px] text-slate-500">This problem has {routes.length} solution paths</div>
@@ -293,7 +323,7 @@ function HierarchyPanel({
         </div>
       )}
 
-      <div className="w-full pb-6">
+      <div className="w-full pb-4">
         <button className="block w-full text-left" onClick={() => onSelect(root)}>
           <LearningPathItem title={root.title} isCurrent={root.id === currentId} isFinal isLast={nodes.length === 0} isSolved={solvedIds.has(root.id)} />
         </button>
@@ -327,8 +357,18 @@ function HierarchyPanel({
 // children only while the dialog is open, so all state, effects and requests live in ProblemDialogBody.
 export function ProblemDialog({ problem }: { problem: ProblemDisplay }) {
   return (
-    <DialogContent className="flex h-[90vh] w-[98vw] max-w-none flex-col overflow-hidden rounded-lg border border-slate-200 bg-white p-0 shadow-xl sm:max-w-[1400px]">
+    <DialogContent
+      showCloseButton={false}
+      className="flex h-[100dvh] w-screen max-w-none flex-col overflow-hidden rounded-none border-0 bg-white p-0 shadow-xl sm:h-[90vh] sm:w-[98vw] sm:max-w-[1400px] sm:rounded-lg sm:border sm:border-slate-200"
+    >
       <ProblemDialogBody problem={problem} />
+      <DialogClose
+        aria-label="Close (Esc)"
+        title="Close (Esc)"
+        className="absolute right-3 top-3 z-30 inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+      >
+        <X className="h-4 w-4" />
+      </DialogClose>
     </DialogContent>
   );
 }
@@ -337,14 +377,18 @@ function ProblemDialogBody({ problem: initialProblem }: { problem: ProblemDispla
   const [currentProblem, setCurrentProblem] = useState<ProblemDisplay>(initialProblem);
 
   const [solutionDraft, setSolutionDraft] = useState("");
-  const [previewVisible, setPreviewVisible] = useState(false);
-  const [previewStatus, setPreviewStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
-  const [previewHtml, setPreviewHtml] = useState("");
-  const [previewError, setPreviewError] = useState<string | null>(null);
-  const [previewSource, setPreviewSource] = useState("");
-
-  const [problemHtml, setProblemHtml] = useState<string>("");
-  const [problemContentLoading, setProblemContentLoading] = useState(true);
+  // Problem text and the explanation preview are turned into HTML here, no server call (2026-12-23); the preview
+  // follows the editor once typing pauses.
+  const problemHtml = useMemo(() => latexToHtml(currentProblem.content || ""), [currentProblem.content]);
+  const [previewText, setPreviewText] = useState("");
+  const previewHtml = useMemo(() => latexToHtml(previewText), [previewText]);
+  useEffect(() => {
+    const t = setTimeout(() => setPreviewText(solutionDraft), 400);
+    return () => clearTimeout(t);
+  }, [solutionDraft]);
+  // Steps as shown in the learning path (final problem first), and how many students solved this problem
+  const [pathOrder, setPathOrder] = useState<ProblemDisplay[]>([]);
+  const [solvedBy, setSolvedBy] = useState<number | null>(null);
 
   // New Grading State
   const [isGrading, setIsGrading] = useState(false);
@@ -370,6 +414,7 @@ function ProblemDialogBody({ problem: initialProblem }: { problem: ProblemDispla
   const [solvedIds, setSolvedIds] = useState<Set<string>>(new Set());
 
   const recordResult = (entry: SavedSubmission) => {
+    if (entry.isCorrect && !saved?.solved) setSolvedBy((n) => (n === null ? n : n + 1));
     setSaved((prev) => ({
       solved: !!prev?.solved || entry.isCorrect,
       attempts: (prev?.attempts ?? 0) + 1,
@@ -439,58 +484,17 @@ function ProblemDialogBody({ problem: initialProblem }: { problem: ProblemDispla
   };
 
   const { likedIds, toggleLike } = useLikes();
+  // Like count shown by the heart; moves with each click instead of staying at the count from when it opened
+  const [likeCount, setLikeCount] = useState(initialProblem.likes_count ?? 0);
+  useEffect(() => {
+    setLikeCount(currentProblem.likes_count ?? 0);
+  }, [currentProblem.id, currentProblem.likes_count]);
+  const wide = useWideLayout();
 
   // Reset local state when initialProblem changes (if the whole dialog is reopened with a different problem)
   useEffect(() => {
     setCurrentProblem(initialProblem);
   }, [initialProblem.id]);
-
-  const previewHeaderStatus = useMemo(() => {
-    if (previewStatus === "loading") return "Rendering…";
-    if (previewStatus === "error") return "Error";
-    if (previewStatus === "ready" && previewSource !== solutionDraft) return "Needs refresh";
-    if (previewStatus === "ready") return "Up to date";
-    if (previewVisible) return "Ready";
-    return "Awaiting input";
-  }, [previewStatus, previewSource, solutionDraft, previewVisible]);
-
-  const handlePreviewClick = useCallback(async () => {
-    setPreviewVisible(true);
-
-    if (!solutionDraft.trim()) {
-      setPreviewStatus("error");
-      setPreviewHtml("");
-      setPreviewSource("");
-      setPreviewError("Start typing your solution to generate a preview.");
-      return;
-    }
-
-    try {
-      setPreviewStatus("loading");
-      setPreviewError(null);
-      const response = await fetch("/api/preview", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content: solutionDraft }),
-      });
-
-      const payload = await response.json().catch(() => ({}));
-
-      if (!response.ok) {
-        throw new Error((payload as { error?: string }).error || "Preview request failed.");
-      }
-
-      const html = typeof (payload as { html?: unknown }).html === "string" ? (payload as { html: string }).html : "";
-      setPreviewHtml(html);
-      setPreviewStatus("ready");
-      setPreviewSource(solutionDraft);
-    } catch (error) {
-      setPreviewStatus("error");
-      setPreviewHtml("");
-      setPreviewSource("");
-      setPreviewError(error instanceof Error ? error.message : "Unable to render preview.");
-    }
-  }, [solutionDraft]);
 
   const handleSubmitSolution = async () => {
     if (!solutionDraft.trim() || isGrading) return;
@@ -545,42 +549,9 @@ function ProblemDialogBody({ problem: initialProblem }: { problem: ProblemDispla
   };
 
   useEffect(() => {
-    const loadProblemContent = async () => {
-      if (!currentProblem?.content) {
-        setProblemHtml("");
-        setProblemContentLoading(false);
-        return;
-      }
-
-      try {
-        setProblemContentLoading(true);
-        const response = await fetch("/api/preview", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ content: currentProblem.content }),
-        });
-
-        const payload = await response.json().catch(() => ({}));
-
-        if (!response.ok) {
-          throw new Error((payload as { error?: string }).error || "Failed to render problem content.");
-        }
-
-        const html = typeof (payload as { html?: unknown }).html === "string" ? (payload as { html: string }).html : "";
-        setProblemHtml(html || currentProblem.content);
-      } catch (error) {
-        console.error("Failed to render problem content:", error);
-        setProblemHtml(currentProblem.content);
-      } finally {
-        setProblemContentLoading(false);
-      }
-    };
-
-    loadProblemContent();
     // Clear solution draft when switching problems
     setSolutionDraft("");
-    setPreviewStatus("idle");
-    setPreviewHtml("");
+    setPreviewText("");
     setGradingResult(null);
     setShowGradingResult(false);
     setShortAnswer("");
@@ -592,6 +563,7 @@ function ProblemDialogBody({ problem: initialProblem }: { problem: ProblemDispla
   useEffect(() => {
     let cancelled = false;
     setSaved(null);
+    setSolvedBy(null);
     setSolveAgain(false);
     setRestored(null);
     const draft = draftKey ? readDraft(draftKey) : null;
@@ -611,9 +583,10 @@ function ProblemDialogBody({ problem: initialProblem }: { problem: ProblemDispla
 
     fetch(`/api/user/submissions?problemId=${encodeURIComponent(currentProblem.id)}`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((work: SavedWork | null) => {
+      .then((work: (SavedWork & { solvedBy?: number }) | null) => {
         if (cancelled || !work) return;
         setSaved(work);
+        setSolvedBy(typeof work.solvedBy === "number" ? work.solvedBy : null);
         if (!draft && !work.solved && work.last) {
           const last = work.last;
           setSolutionDraft((d) => d || last.explanation || "");
@@ -644,15 +617,33 @@ function ProblemDialogBody({ problem: initialProblem }: { problem: ProblemDispla
       .catch(() => {});
   }, [userId]);
 
+  // Tags that repeat the category path above, or name the ladder, add nothing (2026-12-23)
+  const pathParts = (currentProblem.category_path || "").split(" > ");
+  const ladderName = currentProblem.title.split(" — ")[0];
+  const shownTags = (currentProblem.tags || []).filter(
+    (t) => !pathParts.includes(t) && t.toLowerCase() !== "ladder" && t !== ladderName,
+  );
+  const pathIndex = pathOrder.findIndex((p) => p.id === currentProblem.id);
+  const nextProblem = pathIndex > 0 ? pathOrder[pathIndex - 1] : null;
+  const isSolvedHere = !!saved?.solved || solvedIds.has(currentProblem.id);
+
   return (
-    <div className="flex h-full overflow-hidden">
+    // Below 1024px the window is one scrolling column (problem, then the path); from 1024px the path sits on the right.
+    <div className="scroll-thin flex h-full flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
       {/* Main Problem/Solution Column (Left) */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="scroll-thin flex-1 overflow-y-auto px-8 py-7">
-            <DialogHeader className="space-y-0 pb-3 pr-8 text-left">
-              {currentProblem.category_path && (
-                <div className="mb-1.5 text-xs text-slate-500">{currentProblem.category_path.split(" > ").join(" › ")}</div>
-              )}
+      <div className="flex min-w-0 flex-col lg:flex-1">
+        <div className="scroll-thin px-5 py-5 sm:px-8 sm:py-7 lg:flex-1 lg:overflow-y-auto">
+            <DialogHeader className="space-y-0 pb-4 pr-10 text-left">
+              {/* One line: where the problem sits, how hard, XP, source and tags (2026-12-23) */}
+              <div className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                {currentProblem.category_path && <span>{currentProblem.category_path.split(" > ").join(" › ")}</span>}
+                {currentProblem.difficulty_score !== undefined && <DifficultyBadge difficulty={currentProblem.difficulty_score} />}
+                <span className="tnum font-mono">{currentProblem.xp} XP</span>
+                {currentProblem.source && !INTERNAL_SOURCE.test(currentProblem.source) && <span>Source: {currentProblem.source}</span>}
+                {shownTags.map((t: string, idx: number) => (
+                  <span key={`${currentProblem.id}-tag-${idx}`} className="rounded border border-slate-200 px-1.5 py-px text-[11px] text-slate-500">{t}</span>
+                ))}
+              </div>
               <div className="flex items-start justify-between gap-4">
                 <DialogTitle className="text-xl font-semibold leading-snug tracking-tight text-slate-900">
                   {currentProblem.title}
@@ -660,44 +651,27 @@ function ProblemDialogBody({ problem: initialProblem }: { problem: ProblemDispla
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => toggleLike(currentProblem.id)}
+                  onClick={() => toggleLike(currentProblem.id, (liked) => setLikeCount((n) => Math.max(0, n + (liked ? 1 : -1))))}
                   aria-pressed={likedIds.has(currentProblem.id)}
+                  aria-label={likedIds.has(currentProblem.id) ? `Liked, ${likeCount} likes` : `Like this problem, ${likeCount} likes`}
+                  title={likedIds.has(currentProblem.id) ? "Liked (click to undo)" : "Like this problem"}
                   className={`h-8 flex-shrink-0 gap-1.5 rounded-md px-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 ${likedIds.has(currentProblem.id) ? "text-slate-900" : ""}`}
                 >
                   <Heart className={`h-4 w-4 ${likedIds.has(currentProblem.id) ? "fill-current" : ""}`} />
-                  <span className="tnum font-mono text-xs">{currentProblem.likes_count ?? 0}</span>
+                  <span className="tnum font-mono text-xs">{likeCount}</span>
                 </Button>
               </div>
             </DialogHeader>
 
-            <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-slate-100 pb-4 text-xs text-slate-500">
-              {currentProblem.difficulty_score !== undefined && <DifficultyBadge difficulty={currentProblem.difficulty_score} />}
-              <span className="tnum font-mono">{currentProblem.xp} XP</span>
-              {currentProblem.source && <span>Source: {currentProblem.source}</span>}
-              {currentProblem.tags && currentProblem.tags.length > 0 && (
-                <span className="flex flex-wrap gap-1">
-                  {currentProblem.tags.map((t: string, idx: number) => (
-                    <span key={`${currentProblem.id}-tag-${idx}`} className="rounded border border-slate-200 px-1.5 py-px text-[11px] text-slate-500">{t}</span>
-                  ))}
-                </span>
-              )}
-            </div>
-
-            <section aria-label="Problem statement" className="mb-8 border-l-2 border-slate-900 pl-5">
-              <div className="mb-2 text-[11px] font-medium uppercase tracking-[0.08em] text-slate-500">Problem</div>
-              {problemContentLoading ? (
-                <div className="flex items-center gap-2 text-slate-400">
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span className="text-sm">Rendering…</span>
-                </div>
-              ) : problemHtml ? (
+            <section aria-label="Problem statement" className="mb-6 border-l-2 border-slate-900 pl-5">
+              {problemHtml ? (
                 <MathPreview html={problemHtml} className="font-serif text-[17px] leading-[1.7] text-slate-900" />
               ) : (
                 <div className="italic text-slate-400">No problem content available.</div>
               )}
             </section>
 
-            <ProblemHelp problemId={currentProblem.id} subdomainId={currentProblem.subdomain_id} />
+            {!wide && <ProblemHelp problemId={currentProblem.id} subdomainId={currentProblem.subdomain_id} />}
 
             {/* One form: the explanation (LaTeX, saved, not graded) and the answer (checked).
                 With no answer, the explanation goes to AI grading (proof problems). */}
@@ -807,54 +781,8 @@ function ProblemDialogBody({ problem: initialProblem }: { problem: ProblemDispla
                       </button>
                     </div>
                   )}
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-stretch">
-                    {/* Editor */}
-                    <div className="flex h-[300px] flex-col overflow-hidden rounded-md border border-slate-200 bg-white transition-colors focus-within:border-slate-400">
-                      <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-1.5">
-                        <span className="text-xs text-slate-500">Your explanation · LaTeX</span>
-                      </div>
-                      <textarea
-                        className="w-full flex-1 resize-none bg-white p-4 font-mono text-[13px] leading-relaxed text-slate-800 outline-none placeholder:text-slate-400"
-                        placeholder="Explain how you solved it. Use $...$ for math, e.g. $x^2 + 1$."
-                        value={solutionDraft}
-                        onChange={(e) => setSolutionDraft(e.target.value)}
-                      />
-                    </div>
-
-                    {/* Preview */}
-                    <div className="flex h-[300px] flex-col overflow-hidden rounded-md border border-slate-200 bg-white">
-                      <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-1.5">
-                        <span className="text-xs text-slate-500">Preview</span>
-                        <span className="text-[11px] text-slate-400">{previewHeaderStatus}</span>
-                      </div>
-                      <div className="scroll-thin flex-1 overflow-y-auto p-4 font-serif text-[15px] leading-relaxed text-slate-900">
-                        {previewStatus === "loading" && <div className="flex items-center gap-2 font-sans text-sm text-slate-400"><Loader2 className="h-4 w-4 animate-spin" /> Rendering…</div>}
-                        {previewStatus === "error" && previewError && (
-                          <div className="rounded-md border border-red-200 bg-red-50 p-3 font-sans text-xs text-red-700">{previewError}</div>
-                        )}
-                        {previewStatus === "ready" && (
-                          <>
-                            {previewSource !== solutionDraft && (
-                              <div className="mb-4 font-sans text-[11px] text-amber-700">Edited since last preview — click Preview to update.</div>
-                            )}
-                            <MathPreview html={previewHtml} />
-                          </>
-                        )}
-                        {previewStatus === "idle" && (
-                          <div className="flex h-full items-center justify-center py-10 font-sans text-sm text-slate-400">
-                            Click Preview to render your explanation.
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <LatexHelp
-                    onInsert={(example) => setSolutionDraft((d) => (d.trim() ? `${d.trimEnd()}\n\n${example}` : example))}
-                  />
-
                   <form
-                    className="mt-2 flex flex-wrap items-end gap-3"
+                    className="flex flex-wrap items-end gap-3"
                     onSubmit={(e) => {
                       e.preventDefault();
                       submitAll();
@@ -894,20 +822,7 @@ function ProblemDialogBody({ problem: initialProblem }: { problem: ProblemDispla
                         </>
                       )}
                     </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="h-9 rounded-md border-slate-300 px-4 text-sm text-slate-700 hover:text-slate-900"
-                      onClick={handlePreviewClick}
-                      disabled={previewStatus === "loading" || isBusy}
-                    >
-                      {previewStatus === "loading" ? "Rendering…" : "Preview"}
-                    </Button>
                   </form>
-                  <p className="text-xs text-slate-500">
-                    The answer is checked right away and your explanation is saved with it. For a proof problem with no
-                    number answer, leave the answer empty: your explanation is then graded instead.
-                  </p>
                   {checkResult && (
                     <p
                       role="status"
@@ -927,36 +842,99 @@ function ProblemDialogBody({ problem: initialProblem }: { problem: ProblemDispla
                       {checkResult.message}
                     </p>
                   )}
+                  <p className="text-xs text-slate-500">
+                    Answers are checked right away. A proof with no number answer: leave Answer empty and submit your explanation.
+                  </p>
+
+                  {/* Explanation: saved with the answer (or graded, for a proof). Preview follows as you type. */}
+                  <div className="mt-2">
+                    <div className="mb-1.5 flex flex-wrap items-baseline gap-x-2">
+                      <span className="text-sm font-medium text-slate-900">Your explanation</span>
+                      <span className="text-xs text-slate-500">optional · saved with your answer · math in LaTeX</span>
+                    </div>
+                    <div className="grid grid-cols-1 items-stretch gap-4 xl:grid-cols-2">
+                      <textarea
+                        aria-label="Your explanation"
+                        className="h-[200px] w-full resize-none rounded-md border border-slate-200 bg-white p-4 font-mono text-[13px] leading-relaxed text-slate-800 outline-none transition-colors placeholder:text-slate-400 focus:border-slate-400"
+                        placeholder="Explain how you solved it. Use $...$ for math, e.g. $x^2 + 1$."
+                        value={solutionDraft}
+                        onChange={(e) => setSolutionDraft(e.target.value)}
+                      />
+                      <div className="flex h-[200px] flex-col overflow-hidden rounded-md border border-slate-200 bg-white">
+                        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-1.5">
+                          <span className="text-xs text-slate-500">Preview</span>
+                          {previewText !== solutionDraft && <span className="text-[11px] text-slate-400">Updating…</span>}
+                        </div>
+                        <div className="scroll-thin flex-1 overflow-y-auto p-4 font-serif text-[15px] leading-relaxed text-slate-900">
+                          {previewHtml ? (
+                            <MathPreview html={previewHtml} />
+                          ) : (
+                            <div className="flex h-full items-center justify-center font-sans text-sm text-slate-400">
+                              Your explanation appears here as you type.
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <LatexHelp
+                    onInsert={(example) => setSolutionDraft((d) => (d.trim() ? `${d.trimEnd()}\n\n${example}` : example))}
+                  />
                 </>
               )}
             </section>
 
-            <LadderGuide problemId={currentProblem.id} onOpenProblem={openProblemById} />
-            <LadderExtras problemId={currentProblem.id} />
+            {nextProblem && isSolvedHere && !solveAgain && !(showGradingResult && gradingResult) && (
+              <div className="mt-4 flex justify-end">
+                <Button
+                  onClick={() => setCurrentProblem(nextProblem)}
+                  className="h-9 gap-2 rounded-md bg-slate-900 px-4 text-sm text-white hover:bg-slate-800"
+                >
+                  Next: {stepName(nextProblem.title)} <ArrowRight className="h-4 w-4" />
+                </Button>
+              </div>
+            )}
+
+            {!wide && (
+              <>
+                <LadderGuide problemId={currentProblem.id} onOpenProblem={openProblemById} />
+                <LadderExtras problemId={currentProblem.id} />
+              </>
+            )}
           </div>
       </div>
 
       {/* Learning Path Column (Right) */}
-      <div className="flex min-h-0 w-[340px] flex-shrink-0 flex-col border-l border-slate-200 bg-slate-50">
+      <div className="flex w-full flex-shrink-0 flex-col border-t border-slate-200 bg-slate-50 lg:min-h-0 lg:w-[340px] lg:border-l lg:border-t-0">
         <div className="border-b border-slate-200 px-5 py-4">
           <h3 className="flex items-center gap-2 text-[13px] font-semibold text-slate-900">
             <GitBranch className="h-4 w-4 text-slate-400" />
             Learning path
           </h3>
-          <p className="mt-0.5 text-xs text-slate-500">From the final problem down to the first step</p>
         </div>
-        <div className="scroll-thin flex-1 overflow-y-auto px-4 py-4">
+        <div className="scroll-thin px-4 py-4 lg:flex-1 lg:overflow-y-auto">
           <HierarchyPanel
               openedProblem={initialProblem}
               currentId={currentProblem.id}
               onSelect={setCurrentProblem}
               solvedIds={solvedIds}
+              onPathChange={setPathOrder}
             />
+          {/* From 1024px the help for this problem sits here, beside the problem, so the answer stays near the top
+              (2026-12-23). Narrower screens keep it in the main column. */}
+          {wide && (
+            <div className="border-t border-slate-200 pt-4">
+              <ProblemHelp problemId={currentProblem.id} subdomainId={currentProblem.subdomain_id} />
+              <LadderGuide problemId={currentProblem.id} onOpenProblem={openProblemById} />
+              <LadderExtras problemId={currentProblem.id} stacked />
+            </div>
+          )}
         </div>
         <dl className="tnum grid grid-cols-2 border-t border-slate-200 bg-white text-center">
           <div className="border-r border-slate-200 px-4 py-3">
             <dt className="text-[11px] text-slate-500">Solved by</dt>
-            <dd className="text-base font-semibold text-slate-900">{currentProblem.completes_count ?? 0}</dd>
+            <dd className="text-base font-semibold text-slate-900">{solvedBy ?? "–"}</dd>
           </div>
           <div className="px-4 py-3">
             <dt className="text-[11px] text-slate-500">Attempted by</dt>

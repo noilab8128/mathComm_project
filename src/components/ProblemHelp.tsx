@@ -4,7 +4,6 @@
 //  - Theory: our own short card for the problem's topic (src/lib/theory.ts) with AoPS Wiki / Wikipedia links.
 
 import React, { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
 import { BookOpen, ExternalLink, Lightbulb, Loader2 } from "lucide-react";
 import { theoryFor } from "@/lib/theory";
 
@@ -13,21 +12,19 @@ export default function ProblemHelp({ problemId, subdomainId }: { problemId: str
   const [shown, setShown] = useState(0);
   const [loading, setLoading] = useState(false);
   const [hintError, setHintError] = useState<string | null>(null);
-  const [theoryOpen, setTheoryOpen] = useState(false);
+  // One panel at a time: the hints or the theory card. The Hint button shows and hides the hints already revealed;
+  // "Next hint" inside reveals one more (2026-12-23).
+  const [open, setOpen] = useState<"hint" | "theory" | null>(null);
   const card = theoryFor(subdomainId);
 
   useEffect(() => {
     setHints(null);
     setShown(0);
     setHintError(null);
-    setTheoryOpen(false);
+    setOpen(null);
   }, [problemId]);
 
-  const showHint = async () => {
-    if (hints) {
-      setShown((n) => Math.min(n + 1, hints.length));
-      return;
-    }
+  const loadHints = async () => {
     setLoading(true);
     setHintError(null);
     try {
@@ -43,51 +40,76 @@ export default function ProblemHelp({ problemId, subdomainId }: { problemId: str
     }
   };
 
-  const allShown = hints !== null && shown >= hints.length;
-  const hintLabel = hints === null || shown === 0 ? "Hint" : allShown ? "No more hints" : `Hint ${shown + 1} of ${hints.length}`;
+  const toggleHints = () => {
+    if (open === "hint") {
+      setOpen(null);
+      return;
+    }
+    setOpen("hint");
+    if (hints === null && !loading) loadHints();
+  };
+
+  const total = hints?.length ?? 0;
+  const allShown = hints !== null && shown >= total;
+  // Plain buttons: the shared outline Button takes dark-mode colours that would hide the pressed state
+  const tabClass = (active: boolean) =>
+    `inline-flex h-8 items-center rounded-md border px-2.5 text-[13px] font-medium shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:opacity-50 ${
+      active ? "border-slate-900 bg-slate-900 text-white hover:bg-slate-800" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+    }`;
 
   return (
     <div className="mb-6">
       <div className="flex flex-wrap gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={showHint}
-          disabled={loading || (hints !== null && allShown)}
-          className="h-8 rounded-md border-slate-300 text-[13px] text-slate-700 hover:text-slate-900"
-        >
+        <button type="button" onClick={toggleHints} aria-expanded={open === "hint"} className={tabClass(open === "hint")}>
           {loading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Lightbulb className="mr-1.5 h-4 w-4" />}
-          {hintLabel}
-        </Button>
+          Hint
+          {total > 0 && <span className="tnum ml-1.5 font-mono text-[11px] opacity-70">{shown}/{total}</span>}
+        </button>
         {card && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setTheoryOpen((o) => !o)}
-            aria-expanded={theoryOpen}
-            className="h-8 rounded-md border-slate-300 text-[13px] text-slate-700 hover:text-slate-900"
+          <button
+            type="button"
+            onClick={() => setOpen((o) => (o === "theory" ? null : "theory"))}
+            aria-expanded={open === "theory"}
+            className={tabClass(open === "theory")}
           >
             <BookOpen className="mr-1.5 h-4 w-4" /> Theory
-          </Button>
+          </button>
         )}
       </div>
 
-      {hintError && <p className="mt-2 text-sm text-red-600">{hintError}</p>}
-      {hints !== null && hints.length === 0 && (
-        <p className="mt-2 text-sm text-slate-500">There is no hint for this problem yet.</p>
-      )}
-      {hints !== null && shown > 0 && (
-        <ol className="mt-3 space-y-2">
-          {hints.slice(0, shown).map((h, i) => (
-            <li key={i} className="border-l-2 border-amber-300 pl-3 text-sm leading-relaxed text-slate-700">
-              <span className="font-medium text-slate-900">Hint {i + 1}. </span>
-              {h}
-            </li>
-          ))}
-        </ol>
+      {open === "hint" && (
+        <section aria-label="Hints" className="mt-3 rounded-md border border-slate-200 bg-white px-4 py-3 text-sm">
+          {hintError && <p className="text-red-600">{hintError}</p>}
+          {loading && <p className="text-slate-500">Loading hints…</p>}
+          {hints !== null && total === 0 && <p className="text-slate-500">There is no hint for this problem yet.</p>}
+          {hints !== null && shown > 0 && (
+            <ol className="space-y-2">
+              {hints.slice(0, shown).map((h, i) => (
+                <li key={i} className="border-l-2 border-amber-300 pl-3 leading-relaxed text-slate-700">
+                  <span className="font-medium text-slate-900">Hint {i + 1}. </span>
+                  {h}
+                </li>
+              ))}
+            </ol>
+          )}
+          {hints !== null && total > 0 && (
+            <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-2.5">
+              <span className="text-xs text-slate-500">{allShown ? "That was the last hint." : `${total - shown} more ${total - shown === 1 ? "hint" : "hints"}`}</span>
+              {!allShown && (
+                <button
+                  type="button"
+                  onClick={() => setShown((n) => Math.min(n + 1, total))}
+                  className="inline-flex h-7 items-center rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                >
+                  Next hint ({shown + 1} of {total})
+                </button>
+              )}
+            </div>
+          )}
+        </section>
       )}
 
-      {card && theoryOpen && (
+      {card && open === "theory" && (
         <section aria-label="Theory" className="mt-3 rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
           <h4 className="font-semibold text-slate-900">{card.title}</h4>
           <p className="mt-1 leading-relaxed text-slate-700">{card.summary}</p>
@@ -107,7 +129,7 @@ export default function ProblemHelp({ problemId, subdomainId }: { problemId: str
                 href={l.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-[13px] text-blue-800 underline-offset-2 hover:underline"
+                className="inline-flex items-center gap-1 text-[13px] text-slate-700 underline underline-offset-2 hover:text-slate-900"
               >
                 {l.label} <ExternalLink className="h-3 w-3" />
               </a>

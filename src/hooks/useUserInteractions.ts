@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 
 export interface QueuedProblem {
   id: string;
@@ -87,6 +87,8 @@ export function useMyQueue() {
 export function useLikes() {
   const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
   const [isLikeLoading, setIsLikeLoading] = useState(true);
+  // Problems clicked before the saved list arrived keep the clicked state (2026-12-23)
+  const clicked = useRef(new Map<string, boolean>());
 
   useEffect(() => {
     const fetchLikes = async () => {
@@ -94,11 +96,13 @@ export function useLikes() {
         const res = await fetch('/api/user/like');
         if (res.ok) {
           const data = await res.json();
-          if (data.error) {
-             console.error('Server reported error:', data.error);
-             // alert(`Database Error: ${data.error}`); // Optional: show to user
+          if (data.error) console.error('Server reported error:', data.error);
+          const next = new Set<string>(data.likedIds || []);
+          for (const [id, liked] of clicked.current) {
+            if (liked) next.add(id);
+            else next.delete(id);
           }
-          setLikedIds(new Set(data.likedIds || []));
+          setLikedIds(next);
         }
       } catch (err) {
         console.error('Failed to fetch likes:', err);
@@ -109,32 +113,34 @@ export function useLikes() {
     fetchLikes();
   }, []);
 
+  const setOne = (problemId: string, liked: boolean) =>
+    setLikedIds((prev) => {
+      const next = new Set(prev);
+      if (liked) next.add(problemId);
+      else next.delete(problemId);
+      return next;
+    });
+
+  /** onToggle(liked) runs at once with the new state, and again with the old state if saving fails */
   const toggleLike = async (problemId: string, onToggle?: (liked: boolean) => void) => {
-    const isLiked = likedIds.has(problemId);
-    
-    // Optimistic update
-    const nextIds = new Set(likedIds);
-    if (isLiked) nextIds.delete(problemId);
-    else nextIds.add(problemId);
-    setLikedIds(nextIds);
-    if (onToggle) onToggle(!isLiked);
+    const want = !likedIds.has(problemId);
+    clicked.current.set(problemId, want);
+    setOne(problemId, want);
+    if (onToggle) onToggle(want);
 
     try {
+      // Send the wanted state, not "toggle", so a stale screen cannot flip it the wrong way
       const res = await fetch('/api/user/like', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ problemId }),
+        body: JSON.stringify({ problemId, liked: want }),
       });
-      if (!res.ok) {
-        // Rollback
-        setLikedIds(likedIds);
-        if (onToggle) onToggle(isLiked);
-      }
+      if (!res.ok) throw new Error(`Like failed (${res.status})`);
     } catch (err) {
       console.error('Error toggling like:', err);
-      // Rollback
-      setLikedIds(likedIds);
-      if (onToggle) onToggle(isLiked);
+      clicked.current.set(problemId, !want);
+      setOne(problemId, !want);
+      if (onToggle) onToggle(!want);
     }
   };
 

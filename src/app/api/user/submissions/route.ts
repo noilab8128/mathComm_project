@@ -8,7 +8,9 @@ import type { SavedSubmission, SavedWork } from "@/lib/savedWork";
  * GET /api/user/submissions?problemId=...
  * The signed-in user's own submissions to one problem, so the problem window can show a solved problem's answer
  * instead of asking for it again, or bring back the last attempt. Read-only, own record only.
- * Returns { solved, attempts, solvedWith (latest correct), firstSolvedAt, last (most recent) }.
+ * Returns { solved, attempts, solvedWith (latest correct), firstSolvedAt, last (most recent), solvedBy }.
+ * solvedBy: how many students have a correct submission to this problem (a count only; shown as "Solved by" in the
+ * problem window, since problems.completes_count is never filled, 2026-12-23).
  */
 export async function GET(request: NextRequest) {
     try {
@@ -29,6 +31,14 @@ export async function GET(request: NextRequest) {
             .eq("problem_id", problemId)
             .order("created_at", { ascending: true });
         if (error) throw error;
+
+        const { data: solvers, error: solversError } = await supabaseAdmin
+            .from("user_submissions")
+            .select("user_id")
+            .eq("problem_id", problemId)
+            .eq("is_correct", true)
+            .limit(10000);
+        if (solversError) throw solversError;
 
         const rows: SavedSubmission[] = (data || []).map((row) => {
             const result = (row.grading_result || {}) as { mode?: string; explanation?: string | null };
@@ -51,7 +61,8 @@ export async function GET(request: NextRequest) {
             firstSolvedAt: correct[0]?.createdAt ?? null,
             last: rows[rows.length - 1] ?? null,
         };
-        return NextResponse.json(work);
+        const solvedBy = new Set((solvers || []).map((row) => row.user_id)).size;
+        return NextResponse.json({ ...work, solvedBy });
     } catch (error) {
         console.error("Submissions GET error:", error);
         return NextResponse.json({ message: "Internal server error" }, { status: 500 });

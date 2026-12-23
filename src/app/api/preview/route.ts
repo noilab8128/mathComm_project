@@ -1,82 +1,9 @@
-"use server";
-
 import { NextResponse } from "next/server";
+import { latexToHtml } from "@/lib/latexHtml";
 
 type PreviewPayload = {
   content?: unknown;
 };
-
-const HTML_ESCAPE_LOOKUP: Record<string, string> = {
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-  "'": "&#39;",
-};
-
-const ESCAPE_REGEX = /[&<>"']/g;
-
-function sanitizeToHtml(input: string) {
-  const escaped = input.replace(ESCAPE_REGEX, (entity) => HTML_ESCAPE_LOOKUP[entity]);
-  return escaped;
-}
-
-// Convert content to HTML while preserving LaTeX blocks
-function convertToHtmlWithLatex(content: string): string {
-  if (!content) return "";
-
-  // Split content by LaTeX blocks (both inline and display)
-  // Handle: $$...$$ (display), \(...\) (inline), \[...\] (display), $...$ (inline - less common)
-  // Also catch raw LaTeX commands like \geq, \cdots, etc. and math-like patterns
-  const latexPattern = /(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$[^$\n]+\$|\\[a-zA-Z]+|[\w\d]*[\^_]\{?[^}\s]+\}?)/g;
-  
-  const parts: Array<{ text: string; isLatex: boolean }> = [];
-  let lastIndex = 0;
-  let match;
-
-  // Find all LaTeX blocks
-  while ((match = latexPattern.exec(content)) !== null) {
-    // Add text before LaTeX
-    if (match.index > lastIndex) {
-      const textBefore = content.slice(lastIndex, match.index);
-      if (textBefore.trim()) {
-        parts.push({ text: textBefore, isLatex: false });
-      }
-    }
-    // Add LaTeX block
-    parts.push({ text: match[0], isLatex: true });
-    lastIndex = match.index + match[0].length;
-  }
-
-  // Add remaining text
-  if (lastIndex < content.length) {
-    const textAfter = content.slice(lastIndex);
-    if (textAfter.trim()) {
-      parts.push({ text: textAfter, isLatex: false });
-    }
-  }
-
-  // If no LaTeX found, treat entire content as regular text
-  if (parts.length === 0) {
-    parts.push({ text: content, isLatex: false });
-  }
-
-  // Convert parts to HTML
-  let html = "";
-  for (const part of parts) {
-    if (part.isLatex) {
-      // LaTeX blocks - preserve as-is
-      html += part.text;
-    } else {
-      // Regular text - escape HTML and handle newlines with <br>
-      let text = sanitizeToHtml(part.text);
-      text = text.replace(/\n\n+/g, "<br><br>").replace(/\n/g, "<br>");
-      html += text;
-    }
-  }
-
-  return html;
-}
 
 export async function POST(request: Request) {
   let body: PreviewPayload;
@@ -97,6 +24,6 @@ export async function POST(request: Request) {
   }
 
   // Convert to HTML with LaTeX support
-  const html = convertToHtmlWithLatex(body.content);
+  const html = latexToHtml(body.content);
   return NextResponse.json({ html });
 }

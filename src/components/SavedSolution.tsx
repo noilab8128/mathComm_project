@@ -2,10 +2,11 @@
 // Shown instead of the answer form when the student has already solved the problem (decision 2026-10-25):
 // their saved answer and explanation, with a "Solve again" button.
 
-import React, { useEffect, useState } from "react";
+import React, { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, RefreshCcw } from "lucide-react";
 import MathPreview from "@/components/MathPreview";
+import { latexToHtml } from "@/lib/latexHtml";
 import type { SavedSubmission } from "@/lib/savedWork";
 
 export default function SavedSolution({
@@ -23,27 +24,8 @@ export default function SavedSolution({
   note?: string | null;
   onSolveAgain: () => void;
 }) {
-  const [html, setHtml] = useState("");
-
-  // Render the saved explanation the same way as the editor preview
-  useEffect(() => {
-    let cancelled = false;
-    setHtml("");
-    if (!submission.explanation) return;
-    fetch("/api/preview", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content: submission.explanation }),
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!cancelled) setHtml(typeof data?.html === "string" ? data.html : "");
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [submission.explanation]);
+  // Render the saved explanation the same way as the editor preview (in the browser, 2026-12-23)
+  const html = useMemo(() => latexToHtml(submission.explanation || ""), [submission.explanation]);
 
   const date = new Date(solvedAt).toLocaleDateString("en", { year: "numeric", month: "short", day: "numeric" });
 
