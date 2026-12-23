@@ -19,11 +19,7 @@ export default function TermsPage() {
               Terms of Service
             </h1>
           </div>
-          <p className="text-xl text-slate-500 max-w-2xl leading-relaxed">
-            Effective Date: {/* [INSERT EFFECTIVE DATE HERE] */} (e.g., June 1, 2026)
-            <br />
-            Last Updated: {/* [INSERT LAST UPDATED DATE HERE] */} (e.g., June 3, 2026)
-          </p>
+          {/* TODO: show "Effective Date: … / Last Updated: …" here once the dates are decided (hidden 2026-12-23: it showed "(e.g., June 1, 2026)") */}
         </div>
       </section>
 
@@ -39,7 +35,7 @@ export default function TermsPage() {
             <div>
               <h2 className="font-serif text-2xl font-bold text-slate-800 mb-4">1. Acceptance of Terms</h2>
               <p>
-                By creating an account, accessing, or using the Service, you confirm that you can form a binding contract with {/* [INSERT COMPANY NAME HERE] e.g., noi.lab */}, and that you accept these Terms. If you are under the age of majority in your jurisdiction, your parent or legal guardian must consent to these Terms on your behalf.
+                By creating an account, accessing, or using the Service, you confirm that you can form a binding contract with {/* TODO: legal entity name */}Math Quest, and that you accept these Terms. If you are under the age of majority in your jurisdiction, your parent or legal guardian must consent to these Terms on your behalf.
               </p>
             </div>
 
@@ -66,7 +62,7 @@ export default function TermsPage() {
               <h2 className="font-serif text-2xl font-bold text-slate-800 mb-4">4. Intellectual Property Rights</h2>
               <h3 className="text-xl font-semibold text-slate-800 mb-2 mt-4">4.1 Platform Content</h3>
               <p>
-                The Service and its original content (excluding User Content), features, and functionality are and will remain the exclusive property of {/* [INSERT COMPANY NAME HERE] */} and its licensors. Our trademarks and trade dress may not be used in connection with any product or service without our prior written consent.
+                The Service and its original content (excluding User Content), features, and functionality are and will remain the exclusive property of {/* TODO: legal entity name */}Math Quest and its licensors. Our trademarks and trade dress may not be used in connection with any product or service without our prior written consent.
               </p>
               <h3 className="text-xl font-semibold text-slate-800 mb-2 mt-4">4.2 User Content</h3>
               <p>
@@ -111,14 +107,14 @@ export default function TermsPage() {
             <div>
               <h2 className="font-serif text-2xl font-bold text-slate-800 mb-4">7. Limitation of Liability</h2>
               <p>
-                To the maximum extent permitted by applicable law, in no event shall {/* [INSERT COMPANY NAME HERE] */}, its affiliates, directors, employees, or licensors be liable for any indirect, punitive, incidental, special, consequential, or exemplary damages, including without limitation damages for loss of profits, goodwill, use, data, or other intangible losses, arising out of or relating to the use of, or inability to use, this Service.
+                To the maximum extent permitted by applicable law, in no event shall {/* TODO: legal entity name */}Math Quest, its affiliates, directors, employees, or licensors be liable for any indirect, punitive, incidental, special, consequential, or exemplary damages, including without limitation damages for loss of profits, goodwill, use, data, or other intangible losses, arising out of or relating to the use of, or inability to use, this Service.
               </p>
             </div>
 
             <div>
               <h2 className="font-serif text-2xl font-bold text-slate-800 mb-4">8. Governing Law</h2>
               <p>
-                These Terms shall be governed and construed in accordance with the laws of {/* [INSERT JURISDICTION HERE, e.g., the State of California, United States] */}, without regard to its conflict of law provisions. Our failure to enforce any right or provision of these Terms will not be considered a waiver of those rights.
+                These Terms shall be governed and construed in accordance with {/* TODO: name the jurisdiction (e.g. "the laws of the Republic of Korea") once decided; it was blank */}applicable law, without regard to its conflict of law provisions. Our failure to enforce any right or provision of these Terms will not be considered a waiver of those rights.
               </p>
             </div>
 
@@ -136,7 +132,7 @@ export default function TermsPage() {
               </p>
               <ul className="mt-2 text-slate-700 font-medium">
                 <li>Email: <a href="mailto:noi.lab.8128@gmail.com" className="underline">noi.lab.8128@gmail.com</a></li>
-                <li>Address: {/* [INSERT COMPANY ADDRESS HERE] */}</li>
+                {/* TODO: add "<li>Address: …</li>" once there is a company address (hidden 2026-12-23: it was empty) */}
               </ul>
             </div>
 

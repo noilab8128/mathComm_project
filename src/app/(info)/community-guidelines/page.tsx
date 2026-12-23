@@ -92,7 +92,7 @@ export default function CommunityGuidelinesPage() {
                 <li>Permanent account ban.</li>
               </ul>
               <p className="mt-4 italic">
-                {/* [INSERT COMPANY NAME HERE] */} reserves the right to enforce these guidelines at our discretion.
+                {/* TODO: legal entity name */}Math Quest reserves the right to enforce these guidelines at our discretion.
               </p>
             </div>
           </div>

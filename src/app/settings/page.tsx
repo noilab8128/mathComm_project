@@ -169,7 +169,7 @@ export default function SettingsPage() {
 
     return (
         <div className="min-h-screen bg-slate-50">
-        <Header />
+        <Header noSideNav />
         <div className="max-w-4xl mx-auto px-4 py-8">
             <Link href="/dashboard" className="mb-4 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900">
                 <span aria-hidden="true">&larr;</span> Dashboard

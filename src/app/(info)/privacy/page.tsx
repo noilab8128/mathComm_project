@@ -19,11 +19,7 @@ export default function PrivacyPage() {
               Privacy Policy
             </h1>
           </div>
-          <p className="text-xl text-slate-500 max-w-2xl leading-relaxed">
-            Effective Date: {/* [INSERT EFFECTIVE DATE HERE] */} (e.g., June 1, 2026)
-            <br />
-            Last Updated: {/* [INSERT LAST UPDATED DATE HERE] */} (e.g., June 3, 2026)
-          </p>
+          {/* TODO: show "Effective Date: … / Last Updated: …" here once the dates are decided (hidden 2026-12-23: it showed "(e.g., June 1, 2026)") */}
         </div>
       </section>
 
@@ -33,7 +29,7 @@ export default function PrivacyPage() {
           <div className="prose prose-lg max-w-none text-slate-600 space-y-8">
             
             <p>
-              At Math Quest, we take your privacy seriously. This Privacy Policy describes how {/* [INSERT COMPANY NAME HERE] */} ("we", "us", or "our") collects, uses, and shares your personal information when you use our website, mobile applications, and services (collectively, the "Service").
+              At Math Quest, we take your privacy seriously. This Privacy Policy describes how {/* TODO: legal entity name */}Math Quest ("we", "us", or "our") collects, uses, and shares your personal information when you use our website, mobile applications, and services (collectively, the "Service").
             </p>
 
             <div>
@@ -115,7 +111,7 @@ export default function PrivacyPage() {
                 </p>
                 <ul className="mt-2 text-slate-700 font-medium">
                   <li>Email: <a href="mailto:noi.lab.8128@gmail.com" className="underline">noi.lab.8128@gmail.com</a></li>
-                  <li>Address: {/* [INSERT COMPANY ADDRESS HERE] */}</li>
+                  {/* TODO: add "<li>Address: …</li>" once there is a company address (hidden 2026-12-23: it was empty) */}
                 </ul>
               </div>
             </div>

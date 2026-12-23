@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Mail, Linkedin, Github, Award, BookOpen } from "lucide-react";
+import { Mail, Linkedin, Github, Award, BookOpen, Users } from "lucide-react";
 
 const TeamPage = () => {
     const teamMembers = [
@@ -38,24 +38,24 @@ const TeamPage = () => {
     ];
 
     return (
-        <div className="bg-white">
-            {/* Hero Section */}
-            <section className="border-b border-slate-200 py-16">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <div className="max-w-3xl">
-                        <h1 className="font-serif text-4xl md:text-5xl font-semibold tracking-tight text-slate-900 mb-4">
+        <div className="bg-slate-50 flex flex-col">
+            {/* Hero Section: same frame as the other info pages */}
+            <section className="bg-white border-b border-slate-200 py-16 px-4 sm:px-6 lg:px-8">
+                <div className="max-w-4xl mx-auto">
+                    <div className="flex items-center mb-4">
+                        <Users className="h-8 w-8 text-slate-600 mr-3" />
+                        <h1 className="font-serif text-4xl md:text-5xl font-semibold text-slate-800 tracking-tight">
                             Meet Our Team
                         </h1>
-                        <p className="text-lg leading-relaxed text-slate-600">
-                            Passionate educators and technologists dedicated to transforming mathematics education
-                        </p>
                     </div>
+                    <p className="text-xl text-slate-500 max-w-2xl leading-relaxed">
+                        Passionate educators and technologists dedicated to transforming mathematics education
+                    </p>
                 </div>
-                {/* Decorative wave */}
             </section>
 
             {/* Team Members Grid */}
-            <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+            <section className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 w-full">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                     {teamMembers.map((member, index) => (
                         <div
@@ -157,8 +157,8 @@ const TeamPage = () => {
                 </div>
 
                 {/* Join Our Team Section */}
-                <div className="mt-20 text-center">
-                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-10">
+                <div className="mt-12 text-center">
+                    <div className="rounded-lg border border-slate-200 bg-white p-10">
                         <h2 className="font-serif text-3xl font-semibold text-slate-900 mb-3">Join our mission</h2>
                         <p className="text-slate-600 mb-6 max-w-2xl mx-auto">
                             We&apos;re always looking for passionate individuals who share our vision of making mathematics education accessible to everyone.

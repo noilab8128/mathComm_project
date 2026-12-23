@@ -12,7 +12,8 @@ import { APP_PAGES, currentAppPage, goToAppPage, searchProblems, type AppPage } 
 const menuItem = "group flex w-full items-center px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 hover:text-slate-900";
 const menuIcon = "mr-3 h-4 w-4 text-slate-400 group-hover:text-slate-500";
 
-const Header = () => {
+// noSideNav: pages without the left menu (Settings, the info pages) list the app's pages in the menu at every width.
+const Header = ({ noSideNav = false }: { noSideNav?: boolean }) => {
     const { data: session } = useSession();
     const isAdmin = isAdminRole(session?.user?.role);
     // Reviewers (not admins) only get the problem-review pages (src/lib/roles.ts)
@@ -112,9 +113,9 @@ const Header = () => {
                             {/* Dropdown Menu */}
                             {isMenuOpen && (
                                 <div className="absolute right-0 z-50 mt-2 w-52 origin-top-right divide-y divide-slate-100 rounded-md border border-slate-200 bg-white shadow-md focus:outline-none">
-                                    {/* The app's pages, while the left menu is hidden (narrower than 1024px) */}
+                                    {/* The app's pages, while the left menu is hidden (narrower than 1024px, or a page without it) */}
                                     {session?.user && (
-                                        <nav aria-label="Pages" className="py-1 lg:hidden">
+                                        <nav aria-label="Pages" className={noSideNav ? "py-1" : "py-1 lg:hidden"}>
                                             {APP_PAGES.map(({ key, label, icon: Icon }) => (
                                                 <button
                                                     key={key}

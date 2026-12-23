@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { Users, Globe, BookOpen, Target } from 'lucide-react';
+import { Users, Globe, BookOpen, Target, Info } from 'lucide-react';
 
 export const metadata = {
   title: 'About Us - Math Quest',
@@ -13,9 +13,12 @@ export default function AboutPage() {
       {/* Header Section */}
       <section className="bg-white border-b border-slate-200 py-16 px-4 sm:px-6 lg:px-8">
         <div className="max-w-4xl mx-auto">
-          <h1 className="font-serif text-4xl md:text-5xl font-semibold text-slate-800 tracking-tight mb-4">
-            About Math Quest.
-          </h1>
+          <div className="flex items-center mb-4">
+            <Info className="h-8 w-8 text-slate-600 mr-3" />
+            <h1 className="font-serif text-4xl md:text-5xl font-semibold text-slate-800 tracking-tight">
+              About Math Quest.
+            </h1>
+          </div>
           <p className="text-xl text-slate-500 max-w-2xl leading-relaxed">
             We are building the next generation of mathematical learning platforms, empowering students worldwide through interactive challenges and a thriving community.
           </p>

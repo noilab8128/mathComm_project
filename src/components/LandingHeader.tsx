@@ -38,7 +38,10 @@ export default function LandingHeader() {
                 </nav>
 
                 <div className="ml-auto flex items-center gap-2">
-                    {signedIn ? (
+                    {/* While the session is being checked, show neither set of buttons (signed-in people saw "Sign in" flash) */}
+                    {status === "loading" ? (
+                        <span className="h-9 w-32" aria-hidden />
+                    ) : signedIn ? (
                         <Link href="/dashboard">
                             <Button className="h-9 px-4">Go to dashboard</Button>
                         </Link>
@@ -70,7 +73,7 @@ export default function LandingHeader() {
                             {n.label}
                         </Link>
                     ))}
-                    {!signedIn && (
+                    {status === "unauthenticated" && (
                         <Link href="/login" onClick={() => setOpen(false)} className="block py-2 text-sm text-slate-700">
                             Sign in
                         </Link>

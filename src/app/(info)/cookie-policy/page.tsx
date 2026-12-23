@@ -19,11 +19,7 @@ export default function CookiePolicyPage() {
               Cookie Policy
             </h1>
           </div>
-          <p className="text-xl text-slate-500 max-w-2xl leading-relaxed">
-            Effective Date: {/* [INSERT EFFECTIVE DATE HERE] */} (e.g., June 1, 2026)
-            <br />
-            Last Updated: {/* [INSERT LAST UPDATED DATE HERE] */} (e.g., June 3, 2026)
-          </p>
+          {/* TODO: show "Effective Date: … / Last Updated: …" here once the dates are decided (hidden 2026-12-23: it showed "(e.g., June 1, 2026)") */}
         </div>
       </section>
 
@@ -33,7 +29,7 @@ export default function CookiePolicyPage() {
           <div className="prose prose-lg max-w-none text-slate-600 space-y-8">
             
             <p>
-              This Cookie Policy explains how {/* [INSERT COMPANY NAME HERE] */} ("we", "us", or "our") uses cookies and similar technologies to recognize you when you visit Math Quest. It explains what these technologies are and why we use them, as well as your rights to control our use of them.
+              This Cookie Policy explains how {/* TODO: legal entity name */}Math Quest ("we", "us", or "our") uses cookies and similar technologies to recognize you when you visit Math Quest. It explains what these technologies are and why we use them, as well as your rights to control our use of them.
             </p>
 
             <div>
@@ -42,7 +38,7 @@ export default function CookiePolicyPage() {
                 Cookies are small data files that are placed on your computer or mobile device when you visit a website. Cookies are widely used by website owners in order to make their websites work, or to work more efficiently, as well as to provide reporting information.
               </p>
               <p className="mt-2">
-                Cookies set by the website owner (in this case, {/* [INSERT COMPANY NAME HERE] */}) are called "first-party cookies". Cookies set by parties other than the website owner are called "third-party cookies". Third-party cookies enable third-party features or functionality to be provided on or through the website (e.g., analytics).
+                Cookies set by the website owner (in this case, {/* TODO: legal entity name */}Math Quest) are called "first-party cookies". Cookies set by parties other than the website owner are called "third-party cookies". Third-party cookies enable third-party features or functionality to be provided on or through the website (e.g., analytics).
               </p>
             </div>
 

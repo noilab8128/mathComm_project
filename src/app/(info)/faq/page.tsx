@@ -62,10 +62,8 @@ export default function FAQPage() {
       {/* Header Section */}
       <section className="bg-white border-b border-slate-200 py-16 px-4 sm:px-6 lg:px-8">
         <div className="max-w-4xl mx-auto">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="bg-slate-50 p-2.5 rounded-lg">
-              <HelpCircle className="h-8 w-8 text-slate-600" />
-            </div>
+          <div className="flex items-center mb-4">
+            <HelpCircle className="h-8 w-8 text-slate-600 mr-3" />
             <h1 className="font-serif text-4xl md:text-5xl font-semibold text-slate-800 tracking-tight">
               FAQ & Help Center
             </h1>

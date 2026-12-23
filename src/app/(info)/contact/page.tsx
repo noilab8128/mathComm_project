@@ -13,9 +13,12 @@ export default function ContactPage() {
       {/* Header Section */}
       <section className="bg-white border-b border-slate-200 py-16 px-4 sm:px-6 lg:px-8">
         <div className="max-w-4xl mx-auto">
-          <h1 className="font-serif text-4xl md:text-5xl font-semibold text-slate-800 tracking-tight mb-4">
-            Contact & Support
-          </h1>
+          <div className="flex items-center mb-4">
+            <Mail className="h-8 w-8 text-slate-600 mr-3" />
+            <h1 className="font-serif text-4xl md:text-5xl font-semibold text-slate-800 tracking-tight">
+              Contact & Support
+            </h1>
+          </div>
           <p className="text-xl text-slate-500 max-w-2xl leading-relaxed">
             We are here to help. Whether you have a question about a problem, need technical assistance, or want to partner with us, reach out!
           </p>
@@ -57,13 +60,14 @@ export default function ContactPage() {
               Found a bug? Have an idea for a new feature? Join our community discussions or submit a feedback form directly to our development team.
             </p>
             <div className="space-y-4">
-              {/* [INSERT COMMUNITY LINKS HERE] */}
-              <button className="w-full bg-slate-900 hover:bg-slate-800 text-white font-medium py-2 px-4 rounded-lg transition-colors">
-                Submit Feedback Form
-              </button>
-              <button className="w-full bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 font-medium py-2 px-4 rounded-lg transition-colors">
-                Join our Discord Server
-              </button>
+              {/* The "Submit Feedback Form" and "Join our Discord Server" buttons did nothing; hidden 2026-12-23.
+                  TODO: add them back when a feedback form or a Discord server exists. */}
+              <Link
+                href="/dashboard?page=community"
+                className="block w-full bg-slate-900 hover:bg-slate-800 text-white text-center font-medium py-2 px-4 rounded-lg transition-colors"
+              >
+                Post in Community
+              </Link>
             </div>
           </div>
 
