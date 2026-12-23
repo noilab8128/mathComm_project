@@ -88,6 +88,9 @@ export interface SubdomainProgress {
   hardSolved: number;
   challengesSolved: number;
   laddersTouched: number;
+  /** Answers given in this topic and how many were correct (every attempt counts, also repeated ones) */
+  answered: number;
+  correct: number;
   ladders: { rootId: string; name: string; solved: number; total: number }[];
   tier: SubdomainTier | null;
   next: NextTier<SubdomainTier> | null;
@@ -128,6 +131,16 @@ export interface SkillTree {
   domains: DomainProgress[];
   badges: Badge[];
   laddersFinished: number;
+  /** Counts behind the breadth, ladder and style badges, for the "All badges" list */
+  counts: {
+    domainsWithExplorer: number;
+    domainsWithExpert: number;
+    areasTouched: number;
+    laddersThorough: number;
+    firstTryChallenges: number;
+    persistentProblems: number;
+    ladders: number;
+  };
   /** reachable badges not earned yet, closest first */
   upcoming: UpcomingBadge[];
 }
@@ -165,8 +178,10 @@ export function computeSkillTree(
   problems: Map<string, SkillProblem>,
   solvedIds: Set<string>,
   trailblazerRootIds: Set<string> = new Set(),
-  /** for each solved problem: wrong attempts before the first correct one (from /api/user/first-solves) */
-  wrongBeforeSolve: Map<string, number> = new Map()
+  /** for each solved problem: wrong attempts before the first correct one */
+  wrongBeforeSolve: Map<string, number> = new Map(),
+  /** answers per problem: [answers given, correct answers] */
+  tries: Map<string, [number, number]> = new Map()
 ): SkillTree {
   const hard = (p: SkillProblem) => p.difficulty >= RULES.hardDifficulty;
   const challengeIds = new Set(ladders.map((l) => l.rootId));
@@ -239,6 +254,8 @@ export function computeSkillTree(
       const totalChallenges = inSub.filter((e) => challengeIds.has(e.p.id)).length;
       const f = RULES.reachableFactor;
       const n = inSub.length;
+      const answered = inSub.reduce((a, e) => a + (tries.get(e.p.id)?.[0] ?? 0), 0);
+      const correct = inSub.reduce((a, e) => a + (tries.get(e.p.id)?.[1] ?? 0), 0);
 
       const { tier, next } = climb(
         SUBDOMAIN_TIERS,
@@ -258,7 +275,7 @@ export function computeSkillTree(
       const name = topic.name;
       subdomains.push({
         id: l3, name, groupId, groupName: area.name,
-        total: n, solved: solved.length, hardSolved, challengesSolved, laddersTouched,
+        total: n, solved: solved.length, hardSolved, challengesSolved, laddersTouched, answered, correct,
         ladders: [...ladderMap.values()], tier, next,
       });
       if (tier) {
@@ -387,5 +404,16 @@ export function computeSkillTree(
   });
 
   upcoming.sort((a, b) => b.progress - a.progress);
-  return { domains, badges, laddersFinished, upcoming };
+  return {
+    domains, badges, laddersFinished, upcoming,
+    counts: {
+      domainsWithExplorer: withExplorer,
+      domainsWithExpert: withExpert,
+      areasTouched: groupsTouched,
+      laddersThorough: thorough,
+      firstTryChallenges: firstTry,
+      persistentProblems: persistent,
+      ladders: ladders.length,
+    },
+  };
 }

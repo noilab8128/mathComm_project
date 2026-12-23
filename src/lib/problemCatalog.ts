@@ -25,6 +25,8 @@ export interface CatalogRow {
     level: string;
     topic: string;
     categoryPath: string | null;
+    /** Category ids (field, area, topic); used by the skill tree to place the problem on the skill map */
+    categoryIds: [number | null, number | null, number | null];
     likes: number;
     /** Number of students with a correct answer */
     solvedBy: number;
@@ -44,7 +46,10 @@ const TTL_MS = 60_000;
 const PAGE = 1000;
 let cached: { at: number; catalog: Catalog } | null = null;
 
-type ProblemRow = { id: string; title: string; difficulty: number; level: string | null; category_path: string | null; created_at: string; likes_count: number | null };
+type ProblemRow = {
+    id: string; title: string; difficulty: number; level: string | null; category_path: string | null; created_at: string; likes_count: number | null;
+    category_level1: number | null; category_level2: number | null; category_level3: number | null;
+};
 type LinkRow = { parent_problem_id: string; child_problem_id: string; stage_name: string | null; sequence_order: number | null };
 
 /** Every row of a read, a page at a time. */
@@ -70,7 +75,7 @@ async function build(): Promise<Catalog> {
     // Read as students read (public key), so only problems they can see come back
     const [problems, links, correct] = await Promise.all([
         readAll<ProblemRow>((from, to) =>
-            anon.from("problems").select("id, title, difficulty, level, category_path, created_at, likes_count").order("id").range(from, to)),
+            anon.from("problems").select("id, title, difficulty, level, category_path, created_at, likes_count, category_level1, category_level2, category_level3").order("id").range(from, to)),
         readAll<LinkRow>((from, to) =>
             anon.from("problem_hierarchies").select("parent_problem_id, child_problem_id, stage_name, sequence_order").order("id").range(from, to)),
         readAll<{ problem_id: string; user_id: string }>((from, to) =>
@@ -117,6 +122,7 @@ async function build(): Promise<Catalog> {
             level: p.level || getDifficultyLabel(p.difficulty),
             topic: p.category_path?.split(" > ")[0] || "Other",
             categoryPath: p.category_path,
+            categoryIds: [p.category_level1, p.category_level2, p.category_level3],
             likes: p.likes_count ?? 0,
             solvedBy: solvers.get(p.id)?.size ?? 0,
             groupId: where?.root ?? p.id,

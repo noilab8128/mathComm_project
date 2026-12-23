@@ -113,9 +113,10 @@ export default function MathQuestUIMock() {
         <div className="flex min-w-0 flex-1 flex-col">
           <main className="flex-1 overflow-auto">
             {/* Conditional Rendering based on active page */}
-            {page === "dashboard" && (useNewHome ? <HomeDashboard /> : <UserHomePage />)}
-            {page === "skill-tree" && <SkillTree />}
-            {page === "problems" && <Problems />}
+            {/* Wait until the address is read, so ?page=skill-tree does not draw (and load) Home first */}
+            {page === "dashboard" && urlReady && (useNewHome ? <HomeDashboard /> : <UserHomePage />)}
+            {page === "skill-tree" && urlReady && <SkillTree />}
+            {page === "problems" && urlReady && <Problems />}
             {page === "community" && urlReady && (
               <Community activeTab={communityTab} onTabChange={(t) => {
                 // A new tab starts with an empty search, the default sort and page 1
