@@ -19,7 +19,7 @@ export default function FAQPage() {
         },
         {
           question: 'How do I report an incorrect math problem?',
-          answer: 'Every problem page has a "Report Issue" button. Click it, describe the error (e.g., typo, incorrect solution), and our moderation team will review and update it.'
+          answer: 'Write a post in Community, choose "Site problem" and pick the problem from the list (it shows the problems you have opened but not solved yet), then say what looks wrong (for example, a typo or a wrong answer). For any other problem, email noi.lab.8128@gmail.com with the problem title. We will check it and fix the problem.'
         },
         {
           question: 'Can I use Math Quest for free?',

@@ -85,7 +85,7 @@ export default function ContactPage() {
               <div>
                 <h3 className="text-lg font-semibold text-slate-800 mb-2">How do I report an incorrect math problem?</h3>
                 <p className="text-slate-600">
-                  Every problem page has a "Report Issue" button. Click it, describe the error (e.g., typo, incorrect solution), and our moderation team will review it.
+                  Write a post in Community, choose &quot;Site problem&quot; and pick the problem from the list (it shows the problems you have opened but not solved yet), then say what looks wrong (for example, a typo or a wrong answer). For any other problem, email <a href="mailto:noi.lab.8128@gmail.com" className="underline">noi.lab.8128@gmail.com</a> with the problem title. We will check it and fix the problem.
                 </p>
               </div>
               {/* FAQ Item 2 */}
