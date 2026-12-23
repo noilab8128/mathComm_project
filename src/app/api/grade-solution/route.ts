@@ -5,6 +5,9 @@ import { authOptions } from "@/lib/auth";
 import { recordSubmission } from "@/lib/submissions";
 import { rateLimit } from "@/lib/rate-limit";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { storedAnswer } from "@/lib/answers";
+import { canAnswerProblem } from "@/lib/problemAccess";
+import { buildGraderPrompt, wrapStudentSolution } from "@/lib/graderPrompt";
 
 const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
@@ -38,15 +41,42 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Hidden problems (new, rejected) cannot be answered by students, even with a known id (2026-12-23)
+    if (!(await canAnswerProblem(problemId, session.user.role))) {
+      return NextResponse.json({ error: 'Problem not found' }, { status: 404 });
+    }
+
     // The problem text comes from the database, not from the browser, so the grader always sees the real problem
     // (a request could otherwise send any text and have it graded against the problem's id).
-    const { data: problem, error: problemError } = await supabaseAdmin
-      .from('problems').select('content').eq('id', problemId).maybeSingle();
+    const [{ data: problem, error: problemError }, { data: solutions, error: solutionsError }] = await Promise.all([
+      supabaseAdmin.from('problems').select('content').eq('id', problemId).maybeSingle(),
+      supabaseAdmin.from('solutions').select('content, sequence_order').eq('problem_id', problemId),
+    ]);
     if (problemError) throw problemError;
+    if (solutionsError) throw solutionsError;
     if (!problem?.content) {
       return NextResponse.json({ error: 'Problem not found' }, { status: 404 });
     }
     const problemContent = problem.content;
+
+    // A problem with a number answer is checked by its number (/api/check-answer), never by AI: the AI accepted
+    // wrong but confident proofs and obeyed instructions written in the solution (test 2026-12-23). Nothing is
+    // saved and OpenAI is not called; the student is asked for the number (the explanation is saved with it).
+    if (storedAnswer(solutions || [])) {
+      return NextResponse.json(
+        {
+          error: 'This problem has a number answer. Type your final number in the answer box and submit again; your explanation is saved with it.',
+          needsNumber: true,
+        },
+        { status: 422 }
+      );
+    }
+    // Proof problems: the reference solution is given to the grader (never shown to the student)
+    const reference = [...(solutions || [])]
+      .sort((a, b) => (a.sequence_order ?? 0) - (b.sequence_order ?? 0))
+      .map((s) => s.content)
+      .join('\n\n---\n\n')
+      .trim();
 
     if (!process.env.OPENAI_API_KEY) {
       return NextResponse.json(
@@ -55,57 +85,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const systemPrompt = `You are an expert mathematics grader. Your task is to evaluate a student's solution based on five core criteria.
-You must be unbiased, consistent, and provide actionable, scaffolded feedback.
-
-### GRADING CRITERIA (0-10 each):
-1. **Step-by-Step Accuracy**: Mathematical correctness of each step.
-2. **Mathematical Communication**: Clarity and precision of language/notation (using KaTeX).
-3. **Logical Reasoning and Structure**: Organizational flow and logical sequence.
-4. **Presentation and Precision**: Readability, professional appearance, and concise phrasing.
-5. **Justification of Methods**: Explanation of why methods/theorems were chosen.
-
-### ANTI-BIAS PROTOCOLS:
-- **No Self-Bias**: Accept any valid mathematical approach, even if unconventional.
-- **No Formatting Bias**: Do not favor verbosity. A terse but correct solution should receive full marks for accuracy and reasoning.
-
-### FEEDBACK REQUIREMENTS:
-- Provide specific, scaffolded hints (e.g., "Check your expansion" or "Consider using induction").
-- Do not reveal the full answer immediately if the student is stuck.
-- Tone should be encouraging and pedagogically sound.
-
-### OUTPUT FORMAT:
-You MUST return a JSON object with the following structure:
-{
-  "scores": {
-    "accuracy": number,
-    "communication": number,
-    "logic": number,
-    "presentation": number,
-    "justification": number
-  },
-  "totalScore": number,
-  "maxScore": 50,
-  "feedback": [
-    { "criterion": "string", "comment": "string", "hint": "string (optional)" }
-  ],
-  "overallSummary": "string",
-  "isCorrect": boolean
-}
-
-Current Problem:
-${problemContent}
-
-Student's Solution:
-${studentSolution}
-
-Grade the solution now and respond in strict JSON format.`;
+    const systemPrompt = buildGraderPrompt(problemContent, reference);
 
     const response = await openai.chat.completions.create({
       model: 'gpt-4o',
       messages: [
         { role: 'system', content: systemPrompt },
-        { role: 'user', content: 'Please grade my solution.' }
+        // The student's text is data inside tags, in its own message, not part of the instructions
+        { role: 'user', content: wrapStudentSolution(studentSolution) },
       ],
       response_format: { type: 'json_object' },
       max_tokens: 2000,
@@ -122,6 +109,8 @@ Grade the solution now and respond in strict JSON format.`;
     }
 
     const gradingResult = JSON.parse(resultString);
+    // Only a real true counts (not "true", 1, or a missing field)
+    gradingResult.isCorrect = gradingResult.isCorrect === true;
 
     // PERSISTENCE LOGIC (shared with /api/check-answer, see lib/submissions.ts)
     try {

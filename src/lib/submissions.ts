@@ -1,9 +1,10 @@
 // Saving a graded answer: the submission row, XP/RP, the activity log, user_stats and user_category_stats.
 // Shared by /api/grade-solution (written solutions, AI grading) and /api/check-answer (short answers).
 // Moved here unchanged from grade-solution; the only new option is `rewardRepeatSolves`.
+// 2026-12-23: saved in one database step when supabase/sql/record_submission_atomic.sql has been run (see below).
 
 import { createClient } from "@supabase/supabase-js";
-import { calculateRewards, calculateLevel, calculateTier, nextStreak } from "@/lib/progression";
+import { calculateRewards, calculateLevel, calculateTier, koreanDay, nextStreak, TIERS } from "@/lib/progression";
 
 // Admin client to bypass RLS for logging submissions
 const adminSupabase = createClient(
@@ -38,7 +39,57 @@ export interface SubmissionOutcome {
   rpEarned: number;
 }
 
-export async function recordSubmission({
+/**
+ * Saves an answer in one database step (supabase/sql/record_submission_atomic.sql, 2026-12-23): the submission,
+ * XP/RP for the first correct answer only, the first-solver bonus (fewer than 3 different solvers), the activity
+ * log, user_stats and user_category_stats, under a per-user lock. Two answers arriving at the same moment can no
+ * longer lose or double a reward. Returns null if the database function is not installed yet.
+ */
+async function recordSubmissionAtomic(input: SubmissionInput): Promise<SubmissionOutcome | null> {
+  let difficulty = 1;
+  if (input.problemId) {
+    const { data } = await adminSupabase.from("problems").select("difficulty").eq("id", input.problemId).maybeSingle();
+    difficulty = data?.difficulty || 1;
+  }
+  const normal = calculateRewards(difficulty, true, false);
+  const bonus = calculateRewards(difficulty, true, true);
+  const now = Date.now();
+  const { data, error } = await adminSupabase.rpc("record_submission", {
+    p_user_id: input.userId,
+    p_problem_id: input.problemId || null,
+    p_submitted_answer: input.submittedAnswer,
+    p_grading_result: input.gradingResult ?? {},
+    p_total_score: Math.round(Number(input.totalScore) || 0),
+    p_is_correct: input.isCorrect === true,
+    p_xp: normal.xpEarned,
+    p_rp: normal.rpEarned,
+    p_rp_bonus: bonus.rpEarned,
+    p_tier_names: TIERS.map((t) => t.name),
+    p_tier_mins: TIERS.map((t) => t.minRP),
+    p_today: koreanDay(now),
+    p_yesterday: koreanDay(now - 24 * 60 * 60 * 1000),
+  });
+  if (error) {
+    // PGRST202: the function does not exist yet (SQL not run) -> use the old way
+    if (error.code === "PGRST202") return null;
+    console.error("[DATABASE ERROR] record_submission failed:", error);
+    return { saved: false, alreadySolved: false, xpEarned: 0, rpEarned: 0 };
+  }
+  const out = data as { saved: boolean; alreadySolved: boolean; xpEarned: number; rpEarned: number };
+  return { saved: !!out?.saved, alreadySolved: !!out?.alreadySolved, xpEarned: out?.xpEarned || 0, rpEarned: out?.rpEarned || 0 };
+}
+
+export async function recordSubmission(input: SubmissionInput): Promise<SubmissionOutcome> {
+  // Both routes use the "first correct answer only" rules, which the database function implements
+  if (input.rewardRepeatSolves === false && input.rewardWrongAnswers === false) {
+    const atomic = await recordSubmissionAtomic(input);
+    if (atomic) return atomic;
+  }
+  return recordSubmissionLegacy(input);
+}
+
+/** The old way (read, add in the app, write back). Used until record_submission_atomic.sql has been run. */
+async function recordSubmissionLegacy({
   userId,
   problemId,
   submittedAnswer,

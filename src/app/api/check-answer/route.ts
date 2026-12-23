@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { parseNumber, sameNumber, storedAnswer } from "@/lib/answers";
 import { rateLimit } from "@/lib/rate-limit";
 import { recordSubmission } from "@/lib/submissions";
+import { canAnswerProblem } from "@/lib/problemAccess";
 
 // Enough for honest trying, too few for guessing a number by brute force
 const checkLimiter = rateLimit({ windowMs: 10 * 60 * 1000, maxRequests: 20 });
@@ -44,6 +45,11 @@ export async function POST(request: NextRequest) {
                 { message: `The explanation is too long (at most ${MAX_EXPLANATION.toLocaleString("en")} characters).` },
                 { status: 400 }
             );
+        }
+
+        // Hidden problems (new, rejected) cannot be answered by students, even with a known id (2026-12-23)
+        if (typeof problemId !== "string" || !(await canAnswerProblem(problemId, session.user.role))) {
+            return NextResponse.json({ message: "Problem not found." }, { status: 404 });
         }
 
         const given = parseNumber(answer);
