@@ -61,7 +61,7 @@ function LadderStaircase({ ladder, currentId, onOpen }: { ladder: FeedLadder; cu
                 {s.label}
                 {s.solved && <span className="sr-only"> (solved)</span>}
               </span>
-              <span className="tnum flex-shrink-0 font-mono text-[11px] text-slate-400" title="Difficulty">{s.difficulty}</span>
+              <span className="tnum flex-shrink-0 font-mono text-[11px] text-slate-400" title="Level">{s.difficulty}</span>
             </button>
           </li>
         );
@@ -146,12 +146,15 @@ export function ContinuePanel({
 
       {ladder && (
         <aside className="hidden border-l border-slate-200 bg-slate-50/60 p-5 lg:block">
-          <div className="mb-3 flex items-baseline justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-slate-500">Ladder</div>
-              <div className="truncate text-sm font-semibold text-slate-900">{ladder.name}</div>
+          <div className="mb-3">
+            {/* "Level" sits over the numbers of the steps below (pr-2 = the steps' right padding) */}
+            <div className="flex items-baseline justify-between gap-2 text-[11px] font-medium uppercase tracking-[0.08em] text-slate-500">
+              <span>
+                Ladder <span className="tnum normal-case tracking-normal">· {ladder.solvedCount}/{ladder.steps.length}</span>
+              </span>
+              <span className="pr-2">Level</span>
             </div>
-            <span className="tnum flex-shrink-0 text-xs text-slate-500">{ladder.solvedCount}/{ladder.steps.length}</span>
+            <div className="truncate text-sm font-semibold text-slate-900">{ladder.name}</div>
           </div>
           <LadderStaircase ladder={ladder} currentId={problem.id} onOpen={onOpen} />
         </aside>
