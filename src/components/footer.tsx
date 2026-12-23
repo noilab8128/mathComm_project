@@ -58,7 +58,7 @@ const Footer = ({ compact = false }: { compact?: boolean }) => {
         return (
             <footer className="w-full border-t border-slate-200 bg-white">
                 <div className="flex flex-col gap-2 px-4 py-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-                    <span>© {new Date().getFullYear()} noi.lab</span>
+                    <span>© {new Date().getFullYear()} M&amp;B Math LLC</span>
                     <nav aria-label="Footer">
                         <ul className="flex flex-wrap gap-x-4 gap-y-1">
                             {APP_LINKS.map((l) => (
@@ -109,7 +109,7 @@ const Footer = ({ compact = false }: { compact?: boolean }) => {
                                 />
                             </div>
                             <div className="text-xs text-slate-500">
-                                © {new Date().getFullYear()} noi.lab. All rights reserved.
+                                © {new Date().getFullYear()} M&amp;B Math LLC. All rights reserved.
                             </div>
                         </div>
                     </div>

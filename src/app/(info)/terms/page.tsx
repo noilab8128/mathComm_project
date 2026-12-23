@@ -29,13 +29,13 @@ export default function TermsPage() {
           <div className="prose prose-lg max-w-none text-slate-600 space-y-8">
             
             <p>
-              Welcome to Math Quest. These Terms of Service ("Terms") govern your access to and use of the Math Quest website, services, and applications (collectively, the "Service"). Please read these Terms carefully. By accessing or using the Service, you agree to be bound by these Terms and our Privacy Policy.
+              Welcome to Math Quest. Math Quest is operated by M&amp;B Math LLC (&quot;M&amp;B Math&quot;, &quot;we&quot;, &quot;us&quot;, or &quot;our&quot;). These Terms of Service ("Terms") govern your access to and use of the Math Quest website, services, and applications (collectively, the "Service"). Please read these Terms carefully. By accessing or using the Service, you agree to be bound by these Terms and our Privacy Policy.
             </p>
 
             <div>
               <h2 className="font-serif text-2xl font-bold text-slate-800 mb-4">1. Acceptance of Terms</h2>
               <p>
-                By creating an account, accessing, or using the Service, you confirm that you can form a binding contract with {/* TODO: legal entity name */}Math Quest, and that you accept these Terms. If you are under the age of majority in your jurisdiction, your parent or legal guardian must consent to these Terms on your behalf.
+                By creating an account, accessing, or using the Service, you confirm that you can form a binding contract with M&amp;B Math LLC, and that you accept these Terms. If you are under the age of majority in your jurisdiction, your parent or legal guardian must consent to these Terms on your behalf.
               </p>
             </div>
 
@@ -131,6 +131,7 @@ export default function TermsPage() {
                 If you have any questions about these Terms, please contact us at:
               </p>
               <ul className="mt-2 text-slate-700 font-medium">
+                <li>M&amp;B Math LLC</li>
                 <li>Email: <a href="mailto:noi.lab.8128@gmail.com" className="underline">noi.lab.8128@gmail.com</a></li>
                 {/* TODO: add "<li>Address: …</li>" once there is a company address (hidden 2026-12-23: it was empty) */}
               </ul>

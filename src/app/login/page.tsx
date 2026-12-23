@@ -291,7 +291,7 @@ function AuthFrame({ children }: { children: React.ReactNode }) {
                         Five short steps lead up to it.
                     </figcaption>
                 </figure>
-                <div className="relative text-xs text-slate-500">© {new Date().getFullYear()} noi.lab</div>
+                <div className="relative text-xs text-slate-500">© {new Date().getFullYear()} M&amp;B Math LLC</div>
             </aside>
 
             <main className="flex flex-col px-6 py-8 sm:px-12">

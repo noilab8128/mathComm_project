@@ -42,8 +42,7 @@ export default function AboutPage() {
                 Math Quest started with a simple observation: traditional math education often leaves students feeling isolated and uninspired. We wanted to change that by combining rigorous academic standards with the engaging dynamics of modern digital platforms.
               </p>
               <p>
-                {/* [INSERT COMPANY BACKGROUND INFO HERE] e.g., Founded in [Year] by a team of educators and engineers... */}
-                Since our inception, we have been dedicated to creating an environment where mathematical problem-solving is not just a solitary task, but a collaborative and rewarding journey.
+                Math Quest is run by M&amp;B Math LLC, a math education company. Since our inception, we have been dedicated to creating an environment where mathematical problem-solving is not just a solitary task, but a collaborative and rewarding journey.
               </p>
             </div>
           </div>

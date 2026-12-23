@@ -29,7 +29,7 @@ export default function CookiePolicyPage() {
           <div className="prose prose-lg max-w-none text-slate-600 space-y-8">
             
             <p>
-              This Cookie Policy explains how {/* TODO: legal entity name */}Math Quest ("we", "us", or "our") uses cookies and similar technologies to recognize you when you visit Math Quest. It explains what these technologies are and why we use them, as well as your rights to control our use of them.
+              This Cookie Policy explains how M&amp;B Math LLC, the operator of Math Quest (&quot;M&amp;B Math&quot;, "we", "us", or "our"), uses cookies and similar technologies to recognize you when you visit Math Quest. It explains what these technologies are and why we use them, as well as your rights to control our use of them.
             </p>
 
             <div>

@@ -29,7 +29,7 @@ export default function PrivacyPage() {
           <div className="prose prose-lg max-w-none text-slate-600 space-y-8">
             
             <p>
-              At Math Quest, we take your privacy seriously. This Privacy Policy describes how {/* TODO: legal entity name */}Math Quest ("we", "us", or "our") collects, uses, and shares your personal information when you use our website, mobile applications, and services (collectively, the "Service").
+              At Math Quest, we take your privacy seriously. This Privacy Policy describes how M&amp;B Math LLC, the operator of Math Quest (&quot;M&amp;B Math&quot;, "we", "us", or "our"), collects, uses, and shares your personal information when you use our website, mobile applications, and services (collectively, the "Service").
             </p>
 
             <div>
