@@ -99,7 +99,7 @@ export default function ContactPage() {
               <div>
                 <h3 className="text-lg font-semibold text-slate-800 mb-2">How is my ranking calculated?</h3>
                 <p className="text-slate-600">
-                  Rankings are based on your total Ranking Points (RP). You earn RP by solving problems correctly, participating in discussions, and maintaining daily streaks.
+                  Your tier (Bronze III up to Master) comes from your Rating points (RP). You earn RP and XP the first time you answer a problem correctly, and harder problems give more; the first three solvers of a problem get 50% more RP. Wrong answers, solving a problem again, posts and streaks give no points. XP raises your Level, and the Top Solvers list ranks students by XP. For the full table, open &quot;How points work&quot; on the Statistics page.
                 </p>
               </div>
             </div>

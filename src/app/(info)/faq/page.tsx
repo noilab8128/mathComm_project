@@ -37,7 +37,7 @@ export default function FAQPage() {
         },
         {
           question: 'How is my ranking calculated?',
-          answer: 'Rankings are based on your total Ranking Points (RP). You earn RP by solving problems correctly, participating in discussions, and maintaining daily streaks.'
+          answer: 'Your tier (Bronze III up to Master) comes from your Rating points (RP). You earn RP and XP the first time you answer a problem correctly, and harder problems give more; the first three solvers of a problem get 50% more RP. Wrong answers, solving a problem again, posts and streaks give no points. XP raises your Level, and the Top Solvers list ranks students by XP. For the full table, open “How points work” on the Statistics page.'
         }
       ]
     },

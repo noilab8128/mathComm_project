@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { sharedJson } from "@/lib/sharedFetch";
 import Link from "next/link";
 import type { UserStats } from "./useHomeData";
+import { RankingHelp } from "@/components/RankingHelp";
 
 /** Fire this after the user may have solved something, so the sidebar numbers reload. */
 export const STATS_CHANGED_EVENT = "mq-stats-changed";
@@ -18,7 +19,7 @@ const EMPTY: UserStats = {
 
 type Variant = "row" | "column" | "compact";
 
-function Cell({ label, children, sub, variant }: { label: string; children: React.ReactNode; sub?: React.ReactNode; variant: Variant }) {
+function Cell({ label, children, sub, variant }: { label: React.ReactNode; children: React.ReactNode; sub?: React.ReactNode; variant: Variant }) {
   if (variant === "compact") {
     return (
       <div className="min-w-0 px-2 py-2 text-center">
@@ -102,7 +103,8 @@ export function StatStrip({ stats, solvedCount, variant = "row" }: { stats?: Use
       <Cell variant={variant} label="Solved" sub={s.problems_attempted > 0 ? `${s.problems_attempted} attempted` : "problems"}>
         {solvedCount}
       </Cell>
-      <Cell variant={variant} label="Rating" sub={s.tier}>
+      {/* "?" opens the explanation of XP, levels, rating and tiers (not in the compact strip, which is one big link) */}
+      <Cell variant={variant} label={<span className="inline-flex items-center gap-1">Rating <RankingHelp variant="icon" /></span>} sub={s.tier}>
         {s.ranking_points}
       </Cell>
       <Cell variant={variant} label="Streak" sub={s.longest_streak > 0 ? `best ${s.longest_streak}${column ? "" : " days"}` : "days in a row"}>

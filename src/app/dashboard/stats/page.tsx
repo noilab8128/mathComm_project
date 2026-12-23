@@ -9,6 +9,7 @@ import Header from "@/components/header";
 import Footer from "@/components/footer";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { RankingHelp } from "@/components/RankingHelp";
 import { LineChart, Line, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from "recharts";
 import { Loader2, Zap, Trophy, Flame, CheckCircle, TrendingUp, Calendar, Layers, ListChecks, XCircle, Grid3X3 } from "lucide-react";
 
@@ -85,9 +86,12 @@ export default function StatsPage() {
         <div className="flex min-w-0 flex-1 flex-col">
           <main className="flex-1 overflow-auto p-4 lg:p-6 pb-20">
             <div className="max-w-6xl mx-auto space-y-4">
-              <div>
-                <h1 className="text-xl font-semibold tracking-tight text-slate-900">Statistics</h1>
-                <p className="text-muted-foreground text-sm mt-0.5">Your level, rating, fields and practice, from your own answers.</p>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h1 className="text-xl font-semibold tracking-tight text-slate-900">Statistics</h1>
+                  <p className="text-muted-foreground text-sm mt-0.5">Your level, rating, fields and practice, from your own answers.</p>
+                </div>
+                <RankingHelp className="mt-1 text-xs" />
               </div>
 
               {loading ? (
