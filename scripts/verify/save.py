@@ -18,7 +18,11 @@ from backup_supabase import SSL_CONTEXT
 
 STATUS_TABLE = "problem_verification_status"
 HISTORY_TABLE = "problem_verifications"
-L1_RULES = {"MD_ANSWER_DIFF", "NOT_IN_MD", "VERIFY_SCRIPT_FAIL"}
+# L1 = comparison with the source: the markdown answer, the verify scripts, and for generated ladders the value
+# their verify script computed when they were made (GEN_VERIFY_*).
+L1_RULES = {"MD_ANSWER_DIFF", "NOT_IN_MD", "VERIFY_SCRIPT_FAIL", "GEN_VERIFY_DIFF", "GEN_VERIFY_MISSING"}
+# problems.source of each family of ladders that has a source to compare with; report.py runs L1 on exactly these
+L1_FAMILIES = ("Ladders v2", "Ladders v0.1", "Ladders auto")
 OWN_LAYERS = {"L0", "L1"}  # written here; other layers (L2/L4: scripts/verify/ai_check.py) are kept while the hash holds
 RANK = {"pass": 0, "warn": 1, "fail": 2}
 AUTO_STATUS = {"pass": "passed", "warn": "warning", "fail": "failed"}
@@ -89,7 +93,8 @@ def save(rest, writer, results, run_id, l1_ran):
         l0 = [i for i in r["issues"] if i["rule"] not in L1_RULES]
         l1 = [i for i in r["issues"] if i["rule"] in L1_RULES]
         summary = {"L0": layer_status(l0)}
-        if l1_ran and (r.get("source") or "").endswith("Ladders v2"):
+        # Every family L1 ran on (until 2026-12-24 only "Ladders v2", so v0.1 and generated problems showed no L1)
+        if l1_ran and (r.get("source") or "").endswith(L1_FAMILIES):
             summary["L1"] = layer_status(l1)
         old = existing.get(r["id"])
         overall = r["status"]

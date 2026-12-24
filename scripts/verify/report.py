@@ -38,7 +38,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
 
 from backup_supabase import Rest, load_credentials  # noqa: E402  (shared read-only REST client)
-from save import Writer, save  # noqa: E402
+from save import L1_FAMILIES, Writer, save  # noqa: E402
 from checks import (Issue, check_ladders, check_problem, content_hash, contest_label, ladder_part,  # noqa: E402
                     overall, parse_number, show, stored_answer)
 
@@ -48,8 +48,6 @@ SOURCES = [("pilot_v2/PILOT_A2.md", "pilot_v2/verify_pilot_a2.py")] + [
     (f"v2/LADDERS_v2_batch{n}.md", f"v2/verify_v2_batch{n}.py") for n in range(1, 9)]
 # The older ladders (one file, its own verify script with "[ok ]" / "[FAIL]" lines and "ALL CHECKS PASSED")
 V01_SOURCE = ("LADDERS_v0.1.md", "verify_ladders.py")
-# problems.source of each family of ladders that has a source to compare with (L1)
-L1_FAMILIES = ("Ladders v2", "Ladders v0.1", "Ladders auto")
 RULE_TITLES = {
     "EMPTY_TEXT": "제목·본문 비어 있음", "DIFFICULTY_RANGE": "난이도 범위", "NO_SOLUTION": "풀이 없음",
     "ANSWER_UNPARSEABLE": "정답을 숫자로 읽을 수 없음", "NO_NUMBER_ANSWER": "숫자 정답 없음",
