@@ -205,6 +205,16 @@ export default function Problems() {
     }
   };
 
+  // ?open=<problem id>: open that problem once (public ladder pages link here after sign-up, src/lib/publicLadders.ts)
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const id = sp.get("open");
+    if (!id) return;
+    sp.delete("open");
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${sp.size ? `?${sp}` : ""}`);
+    void openById(id); // once, on arrival
+  }, []);
+
   const changePage = (page: number) => {
     setFilters((f) => ({ ...f, page }));
     listTop.current?.scrollIntoView({ block: "start", behavior: "smooth" });

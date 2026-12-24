@@ -1,11 +1,14 @@
 import React from 'react';
+import { pageMetadata } from '@/lib/site';
+import JsonLd from '@/components/JsonLd';
 import Link from 'next/link';
 import { HelpCircle, ChevronRight, BookOpen, User, CreditCard, Shield } from 'lucide-react';
 
-export const metadata = {
-  title: 'Frequently Asked Questions (FAQ) - Math Quest',
+export const metadata = pageMetadata({
+  title: 'Frequently Asked Questions (FAQ)',
   description: 'Find answers to common questions about Math Quest, account setup, pricing, security, and more.',
-};
+  path: '/faq',
+});
 
 export default function FAQPage() {
   const categories = [
@@ -57,8 +60,18 @@ export default function FAQPage() {
     }
   ];
 
+  // FAQPage structured data, built from the same questions shown below.
+  const faqJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: categories.flatMap((c) =>
+      c.faqs.map((f) => ({ '@type': 'Question', name: f.question, acceptedAnswer: { '@type': 'Answer', text: f.answer } })),
+    ),
+  };
+
   return (
     <div className="bg-slate-50 flex flex-col">
+      <JsonLd data={faqJsonLd} />
       {/* Header Section */}
       <section className="bg-white border-b border-slate-200 py-16 px-4 sm:px-6 lg:px-8">
         <div className="max-w-4xl mx-auto">

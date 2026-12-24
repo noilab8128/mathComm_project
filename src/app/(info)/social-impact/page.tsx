@@ -1,11 +1,13 @@
 import React from 'react';
+import { pageMetadata } from '@/lib/site';
 import Link from 'next/link';
 import { Globe2, BookOpen, HeartHandshake } from 'lucide-react';
 
-export const metadata = {
-  title: 'Social Impact - Math Quest',
+export const metadata = pageMetadata({
+  title: 'Social Impact',
   description: 'How Math Quest is making a positive difference in global education.',
-};
+  path: '/social-impact',
+});
 
 export default function SocialImpactPage() {
   return (

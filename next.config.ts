@@ -21,6 +21,15 @@ const CSP = [
   "frame-ancestors 'none'",
 ].join("; ");
 
+// 검색 엔진 색인 제외(SEO, 2026-12-24). 로그인해야 보이는 화면, 로그인 화면, 아직 내용이 없는 /team, API는
+// 검색 결과에 나오지 않게 합니다. Netlify 미리보기·브랜치 배포(CONTEXT가 production이 아님)는 사이트 전체를 제외합니다.
+const NOINDEX = { key: 'X-Robots-Tag', value: 'noindex, nofollow' };
+const NOINDEX_PATHS = [
+  '/login', '/team', '/top-secret',
+  '/dashboard/:path*', '/admin/:path*', '/settings/:path*', '/onboarding/:path*', '/api/:path*',
+];
+const PREVIEW_DEPLOY = !!process.env.CONTEXT && process.env.CONTEXT !== 'production';
+
 const nextConfig: NextConfig = {
   typescript: {
     // Warning: This allows production builds to successfully complete even if
@@ -60,6 +69,9 @@ const nextConfig: NextConfig = {
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
         ],
       },
+      ...(PREVIEW_DEPLOY
+        ? [{ source: '/(.*)', headers: [NOINDEX] }]
+        : NOINDEX_PATHS.map((source) => ({ source, headers: [NOINDEX] }))),
     ];
   },
 };

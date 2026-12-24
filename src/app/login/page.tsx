@@ -5,6 +5,9 @@ import { pickLoginSample } from "@/lib/loginSample";
 
 export const dynamic = "force-dynamic";
 
+// Kept out of search results by the X-Robots-Tag header in next.config.ts.
+export const metadata = { title: "Sign in" };
+
 export default async function LoginPage() {
     const sample = await pickLoginSample();
     return <LoginClient sample={sample} />;

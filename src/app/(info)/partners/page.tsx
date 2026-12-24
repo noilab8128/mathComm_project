@@ -1,11 +1,13 @@
 import React from 'react';
+import { pageMetadata } from '@/lib/site';
 import Link from 'next/link';
 import { Handshake } from 'lucide-react';
 
-export const metadata = {
-  title: 'Partners - Math Quest',
+export const metadata = pageMetadata({
+  title: 'Partners',
   description: 'Our trusted partners and collaborators.',
-};
+  path: '/partners',
+});
 
 export default function PartnersPage() {
   return (

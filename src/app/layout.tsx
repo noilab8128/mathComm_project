@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono, Source_Serif_4 } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/Providers";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site";
 
 // Configure Geist Sans font for body text and headings
 const geistSans = Geist({
@@ -23,10 +24,21 @@ const sourceSerif = Source_Serif_4({
   subsets: ["latin"],
 });
 
-// SEO metadata for the application
+// Search-engine and share-card defaults for every page (src/lib/site.ts). Public pages set their own
+// title, description and canonical link; signed-in pages are kept out of search results in next.config.ts.
 export const metadata: Metadata = {
-  title: "MathQuest", // Page title shown in browser tab
-  description: "An interactive and engaging math learning platform", // Meta description for search engines
+  metadataBase: new URL(SITE_URL),
+  title: { default: SITE_TITLE, template: `%s | ${SITE_NAME}` },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  category: "education",
+  openGraph: { type: "website", siteName: SITE_NAME, locale: "en_US", title: SITE_TITLE, description: SITE_DESCRIPTION },
+  twitter: { card: "summary_large_image", title: SITE_TITLE, description: SITE_DESCRIPTION },
+  // Search Console / Bing Webmaster ownership codes, set in Netlify once the domain is final.
+  verification: {
+    google: process.env.GOOGLE_SITE_VERIFICATION || undefined,
+    other: process.env.BING_SITE_VERIFICATION ? { "msvalidate.01": process.env.BING_SITE_VERIFICATION } : undefined,
+  },
 };
 
 // Root layout component that wraps all pages

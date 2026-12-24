@@ -13,7 +13,7 @@ declare global {
 
 const MATHJAX_SCRIPT_SRC = "https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js";
 
-async function loadMathJax(): Promise<void> {
+export async function loadMathJax(): Promise<void> {
   if (typeof window === "undefined") return;
 
   if (window.MathJax) return;

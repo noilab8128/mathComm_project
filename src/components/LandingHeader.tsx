@@ -8,7 +8,7 @@ import { Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const NAV = [
-    { href: "/#ladders", label: "Ladders" },
+    { href: "/ladders", label: "Ladders" },
     { href: "/#how-it-works", label: "How it works" },
     { href: "/#topics", label: "Topics" },
     { href: "/about", label: "About" },
@@ -21,8 +21,9 @@ export default function LandingHeader() {
     const signedIn = status === "authenticated";
 
     return (
-        <header className="sticky top-0 z-50 w-full border-b border-slate-200 bg-white/90 backdrop-blur">
-            <div className="mx-auto flex h-16 max-w-6xl items-center gap-8 px-4 sm:px-6">
+        <header className="sticky top-0 z-50 w-full border-b border-slate-200 bg-white/95 backdrop-blur">
+            {/* Same height and logo position as the app header (src/components/header.tsx), so signing in does not move them */}
+            <div className="flex h-14 items-center gap-8 px-4 sm:px-6">
                 <Link href="/" className="flex items-center gap-2.5" onClick={() => setOpen(false)}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src="/noilab_logo.png" alt="" className="h-7 w-7 object-contain mix-blend-multiply" />

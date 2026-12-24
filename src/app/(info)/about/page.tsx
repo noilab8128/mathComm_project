@@ -1,11 +1,13 @@
 import React from 'react';
+import { pageMetadata } from '@/lib/site';
 import Link from 'next/link';
 import { Users, Globe, BookOpen, Target, Info } from 'lucide-react';
 
-export const metadata = {
-  title: 'About Us - Math Quest',
+export const metadata = pageMetadata({
+  title: 'About Us',
   description: 'Learn about our journey, our team, and what drives us to revolutionize math education globally.',
-};
+  path: '/about',
+});
 
 export default function AboutPage() {
   return (

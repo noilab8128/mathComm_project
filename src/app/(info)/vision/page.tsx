@@ -1,11 +1,13 @@
 import React from 'react';
+import { pageMetadata } from '@/lib/site';
 import Link from 'next/link';
 import { Lightbulb, Mountain, Rocket } from 'lucide-react';
 
-export const metadata = {
-  title: 'Vision & Mission - Math Quest',
+export const metadata = pageMetadata({
+  title: 'Vision & Mission',
   description: 'Our vision for the future of mathematical education and our mission to get there.',
-};
+  path: '/vision',
+});
 
 export default function VisionPage() {
   return (

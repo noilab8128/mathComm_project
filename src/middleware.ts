@@ -3,6 +3,7 @@ import { withAuth } from "next-auth/middleware";
 import { NextResponse } from "next/server";
 import { canReview, isAdminRole, reviewerMayOpen } from "@/lib/roles";
 import { sessionExpired } from "@/lib/sessionPolicy";
+import { safeNext } from "@/lib/safeNext";
 
 export default withAuth(
     function middleware(req) {
@@ -15,8 +16,9 @@ export default withAuth(
 
         // Auth user trying to access login -> redirect to dashboard
         if (isAuth && isLogin) {
-            url.pathname = "/dashboard";
-            return NextResponse.redirect(url);
+            // …or to the problem a public ladder page asked for (?next=, src/lib/safeNext.ts)
+            const next = safeNext(url.searchParams.get("next"));
+            return NextResponse.redirect(new URL(next ?? "/dashboard", req.url));
         }
 
         // Protect admin routes: admins see everything; reviewers only the problem-review pages (src/lib/roles.ts).
@@ -40,7 +42,10 @@ export default withAuth(
             // If authenticated but not onboarded, strictly force to /onboarding
             // Escape hatch: Allow requests to /api/ (for saving data)
             if (!isOnboarded && !isOnboardingRoute && !url.pathname.startsWith('/api/')) {
+                // Keep where they were going (e.g. a problem from a public ladder page) for after onboarding
+                const next = safeNext(`${url.pathname}${url.search}`);
                 url.pathname = "/onboarding";
+                url.search = next && next !== "/dashboard" ? `?next=${encodeURIComponent(next)}` : "";
                 return NextResponse.redirect(url);
             }
 
@@ -64,7 +69,9 @@ export default withAuth(
                 ];
                 const isPublicRoute =
                     url.pathname === "/" || url.pathname === "/login" || url.pathname === "/top-secret" ||
-                    INFO_PAGES.includes(url.pathname);
+                    INFO_PAGES.includes(url.pathname) ||
+                    // Public ladder pages (src/app/(info)/ladders)
+                    url.pathname === "/ladders" || url.pathname.startsWith("/ladders/");
 
                 // Return true if signed in (and the session has not run out) or if accessing public pages
                 return (!!token && !sessionExpired(token)) || isPublicRoute;
@@ -81,7 +88,8 @@ export const config = {
          * - _next/static (static files)
          * - _next/image (image optimization files)
          * - favicon.ico and other metadata files
+         * - robots.txt, sitemap.xml, llms.txt and the share image (search engines read them signed out)
          */
-        "/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|ico)).*)",
+        "/((?!api|_next/static|_next/image|favicon.ico|robots.txt|sitemap.xml|llms.txt|opengraph-image|.*\\.(?:png|jpg|jpeg|svg|ico)).*)",
     ],
 };

@@ -5,6 +5,17 @@ import LandingHeader from "@/components/LandingHeader";
 import Footer from "@/components/footer";
 import { Button } from "@/components/ui/button";
 import { DifficultyBadge } from "@/components/DifficultyRating";
+import JsonLd from "@/components/JsonLd";
+import { SITE_DESCRIPTION, SITE_JSON_LD, SITE_TITLE, pageMetadata } from "@/lib/site";
+import { getPublicCatalog } from "@/lib/publicLadders";
+
+// Real counts and fields come from the database, refreshed at most once an hour (src/lib/publicLadders.ts)
+export const revalidate = 3600;
+
+export const metadata = {
+    ...pageMetadata({ title: SITE_TITLE, description: SITE_DESCRIPTION, path: "/" }),
+    title: { absolute: SITE_TITLE },
+};
 
 // A real ladder (olympiad/ladders/LADDERS_v0.1.md, Ladder F), shown top-down: the Challenge on top.
 const LADDER = {
@@ -19,15 +30,6 @@ const LADDER = {
     ],
     frontier: "Erdős asked whether every power of 2 beyond 2⁸ uses the digit 2 in base 3. Still open.",
 };
-
-const TOPICS = [
-    { name: "Number Theory", items: ["Divisibility and primes", "Congruences", "Diophantine equations", "Digit problems"] },
-    { name: "Combinatorics", items: ["Counting", "Invariants and processes", "Graph theory", "Games"] },
-    { name: "Algebra", items: ["Polynomials", "Inequalities", "Functional equations", "Sequences"] },
-    { name: "Geometry", items: ["Euclidean geometry", "Coordinates", "Circles", "Lattice points"] },
-    { name: "Analysis", items: ["Limits and series", "Real analysis", "Calculus"] },
-    { name: "Probability", items: ["Expected value", "Conditional probability", "Random processes"] },
-];
 
 const STEPS_EXPLAINED = [
     {
@@ -47,7 +49,8 @@ const STEPS_EXPLAINED = [
     },
 ];
 
-function LadderPreview() {
+function LadderPreview({ href }: { href: string | null }) {
+    const hiddenOnPhone = LADDER.steps.length - 2;
     return (
         <div className="rounded-lg border border-slate-200 bg-white shadow-[0_1px_2px_rgb(15_23_42/0.04),0_12px_32px_-12px_rgb(15_23_42/0.18)]">
             <div className="flex items-baseline justify-between gap-4 border-b border-slate-200 px-5 py-4">
@@ -66,8 +69,14 @@ function LadderPreview() {
             <ol className="divide-y divide-slate-100">
                 {LADDER.steps.map((s, i) => {
                     const isChallenge = s.label === "Challenge";
+                    // Phones show only the Challenge and Step 1; the steps between fold into one line
+                    const middle = i > 0 && i < LADDER.steps.length - 1;
                     return (
-                        <li key={s.label} className="flex gap-4 px-5 py-3">
+                        <React.Fragment key={s.label}>
+                        {i === 1 && (
+                            <li className="px-5 py-2 text-xs text-slate-500 sm:hidden">⋮ {hiddenOnPhone} more steps</li>
+                        )}
+                        <li className={`gap-4 px-5 py-3 ${middle ? "hidden sm:flex" : "flex"}`}>
                             <div className="flex w-4 flex-col items-center pt-1.5" aria-hidden>
                                 <span className={`h-2.5 w-2.5 rounded-full ${isChallenge ? "bg-slate-900" : "border border-slate-400 bg-white"}`} />
                                 {i < LADDER.steps.length - 1 && <span className="mt-1 w-px flex-1 bg-slate-200" />}
@@ -82,19 +91,35 @@ function LadderPreview() {
                                 <p className="mt-1 font-serif text-[15px] leading-snug text-slate-900">{s.q}</p>
                             </div>
                         </li>
+                        </React.Fragment>
                     );
                 })}
             </ol>
-            <div className="border-t border-slate-200 px-5 py-2.5 text-[11px] text-slate-500">
-                s(n) is the sum of the digits of n
+            <div className="flex items-center justify-between gap-4 border-t border-slate-200 px-5 py-2.5 text-[11px] text-slate-500">
+                <span>s(n) is the sum of the digits of n</span>
+                {href && (
+                    <Link href={href} className="text-xs font-medium text-slate-900 underline-offset-4 hover:underline">
+                        Open this ladder →
+                    </Link>
+                )}
             </div>
         </div>
     );
 }
 
-export default function LandingPage() {
+export default async function LandingPage() {
+    const { ladders, fields, problemCount } = await getPublicCatalog();
+    // The two example ladders on this page, when they are public (else their links are left out)
+    const ladderHref = (name: string) => {
+        const l = ladders.find((x) => x.name === name);
+        return l ? `/ladders/${l.slug}` : null;
+    };
+    const exampleHref = ladderHref(LADDER.name);
+    const candyHref = ladderHref("Candy Game");
+
     return (
         <div className="flex min-h-screen flex-col bg-white text-slate-900">
+            <JsonLd data={SITE_JSON_LD} />
             <LandingHeader />
 
             <main className="flex-1">
@@ -120,8 +145,8 @@ export default function LandingPage() {
                                         Start solving <ArrowRight className="h-4 w-4" />
                                     </Button>
                                 </Link>
-                                <Link href="#ladders">
-                                    <Button variant="outline" className="h-11 px-6 text-[15px] text-slate-700">See a ladder</Button>
+                                <Link href="/ladders">
+                                    <Button variant="outline" className="h-11 bg-white px-6 text-[15px] text-slate-700 hover:bg-slate-50">Browse ladders</Button>
                                 </Link>
                             </div>
                             <ul className="mt-8 grid gap-2 text-sm text-slate-600 sm:grid-cols-2">
@@ -136,18 +161,23 @@ export default function LandingPage() {
                                     </li>
                                 ))}
                             </ul>
+                            {problemCount > 0 && (
+                                <p className="tnum mt-6 text-sm text-slate-500">
+                                    {problemCount} problems · {ladders.length} ladders · {fields.length} fields
+                                </p>
+                            )}
                         </div>
                         <div id="ladders" className="scroll-mt-24">
-                            <LadderPreview />
+                            <LadderPreview href={exampleHref} />
                         </div>
                     </div>
                 </section>
 
                 {/* How it works */}
                 <section id="how-it-works" className="scroll-mt-16 border-b border-slate-200">
-                    <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
+                    <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
                         <div className="max-w-2xl">
-                            <h2 className="font-serif text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">How a ladder works</h2>
+                            <h2 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">How a ladder works</h2>
                             <p className="mt-4 text-slate-600">
                                 Hard problems are rarely hard everywhere. They hide one or two ideas. A ladder isolates those ideas and
                                 lets you meet them in order.
@@ -167,9 +197,9 @@ export default function LandingPage() {
 
                 {/* A problem, as students see it */}
                 <section className="border-b border-slate-200 bg-slate-50">
-                    <div className="mx-auto grid max-w-6xl gap-12 px-4 py-20 sm:px-6 lg:grid-cols-2 lg:items-center">
+                    <div className="mx-auto grid max-w-6xl gap-12 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-2 lg:items-center">
                         <div>
-                            <h2 className="font-serif text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">Problems worth thinking about</h2>
+                            <h2 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">Problems worth thinking about</h2>
                             <p className="mt-4 text-slate-600">
                                 No drills and no tricks for their own sake. Every problem is written to be read carefully, the way
                                 problems are set in real competitions, with every person and object named.
@@ -219,38 +249,48 @@ export default function LandingPage() {
                                     number of moves the game could last?
                                 </p>
                             </div>
-                            <div className="mt-6 flex items-center gap-2">
-                                <div className="flex h-9 flex-1 items-center rounded-md border border-slate-300 px-3 font-mono text-sm text-slate-400">
-                                    Your answer
-                                </div>
-                                <div className="flex h-9 items-center rounded-md bg-slate-900 px-4 text-sm text-white">Check</div>
+                            {/* A real link, not a look-alike answer box that does nothing when clicked */}
+                            <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+                                <figcaption className="text-xs text-slate-500">
+                                    Beyond it: the Collatz conjecture, which nobody has proved.
+                                </figcaption>
+                                <Link href={candyHref ?? "/ladders"}>
+                                    <Button className="h-9 gap-2 px-4">
+                                        {candyHref ? "Try this ladder" : "Browse ladders"} <ArrowRight className="h-4 w-4" />
+                                    </Button>
+                                </Link>
                             </div>
-                            <figcaption className="mt-4 text-xs text-slate-500">
-                                Beyond it: the Collatz conjecture, which nobody has proved.
-                            </figcaption>
                         </figure>
                     </div>
                 </section>
 
                 {/* Topics */}
                 <section id="topics" className="scroll-mt-16 border-b border-slate-200">
-                    <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
+                    <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
                         <div className="flex flex-wrap items-end justify-between gap-4">
                             <div className="max-w-2xl">
-                                <h2 className="font-serif text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">Topics</h2>
-                                <p className="mt-4 text-slate-600">The four olympiad areas, plus analysis and probability for university students.</p>
+                                <h2 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">Topics</h2>
+                                <p className="mt-4 text-slate-600">
+                                    The olympiad fields, with the topics that have the most problems so far.
+                                </p>
                             </div>
-                            <Link href="/login?mode=signup" className="text-sm font-medium text-slate-900 underline-offset-4 hover:underline">
-                                Browse all problems →
+                            <Link href="/ladders" className="text-sm font-medium text-slate-900 underline-offset-4 hover:underline">
+                                Browse all ladders →
                             </Link>
                         </div>
+                        {/* Real fields and counts (the same names as in the app), refreshed hourly */}
                         <div className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
-                            {TOPICS.map((t) => (
-                                <div key={t.name} className="border-t border-slate-900 pt-4">
-                                    <h3 className="font-semibold text-slate-900">{t.name}</h3>
+                            {fields.map((f) => (
+                                <div key={f.name} className="border-t border-slate-900 pt-4">
+                                    <h3 className="font-semibold text-slate-900">
+                                        <Link href={`/ladders#${f.slug}`} className="underline-offset-4 hover:underline">{f.name}</Link>
+                                    </h3>
+                                    <p className="tnum mt-1 text-xs text-slate-500">
+                                        {f.problems} problems · {f.ladders} ladders
+                                    </p>
                                     <ul className="mt-3 space-y-1.5 text-sm text-slate-600">
-                                        {t.items.map((i) => (
-                                            <li key={i}>{i}</li>
+                                        {f.areas.slice(0, 4).map((a) => (
+                                            <li key={a.name}>{a.name}</li>
                                         ))}
                                     </ul>
                                 </div>
@@ -263,7 +303,7 @@ export default function LandingPage() {
                 <section className="bg-slate-900">
                     <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-8 px-4 py-16 sm:px-6 md:flex-row md:items-center">
                         <div>
-                            <h2 className="font-serif text-3xl font-semibold tracking-tight text-white sm:text-4xl">Start with one step.</h2>
+                            <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Start with one step.</h2>
                             <p className="mt-3 max-w-xl text-slate-300">
                                 Pick a ladder, answer the warm-up, and see how far the idea takes you.
                             </p>

@@ -1,11 +1,13 @@
 import React from 'react';
+import { pageMetadata } from '@/lib/site';
 import Link from 'next/link';
 import { ShieldCheck, AlertCircle } from 'lucide-react';
 
-export const metadata = {
-  title: 'Terms of Service - Math Quest',
+export const metadata = pageMetadata({
+  title: 'Terms of Service',
   description: 'Terms of Service for using the Math Quest platform.',
-};
+  path: '/terms',
+});
 
 export default function TermsPage() {
   return (

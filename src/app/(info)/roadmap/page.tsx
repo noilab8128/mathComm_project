@@ -1,11 +1,13 @@
 import React from 'react';
+import { pageMetadata } from '@/lib/site';
 import Link from 'next/link';
 import { Map, CheckCircle2, Clock, ListTodo } from 'lucide-react';
 
-export const metadata = {
-  title: 'Roadmap - Math Quest',
+export const metadata = pageMetadata({
+  title: 'Roadmap',
   description: 'Our development timeline and upcoming features for Math Quest.',
-};
+  path: '/roadmap',
+});
 
 export default function RoadmapPage() {
   return (

@@ -1,11 +1,13 @@
 import React from 'react';
+import { pageMetadata } from '@/lib/site';
 import Link from 'next/link';
 import { Cookie, Settings } from 'lucide-react';
 
-export const metadata = {
-  title: 'Cookie Policy - Math Quest',
+export const metadata = pageMetadata({
+  title: 'Cookie Policy',
   description: 'Information about how Math Quest uses cookies and similar technologies.',
-};
+  path: '/cookie-policy',
+});
 
 export default function CookiePolicyPage() {
   return (

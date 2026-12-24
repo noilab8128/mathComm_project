@@ -1,11 +1,13 @@
 import React from 'react';
+import { pageMetadata } from '@/lib/site';
 import Link from 'next/link';
 import { Briefcase } from 'lucide-react';
 
-export const metadata = {
-  title: 'Careers - Math Quest',
+export const metadata = pageMetadata({
+  title: 'Careers',
   description: 'Join the Math Quest team and help build the future of math education.',
-};
+  path: '/careers',
+});
 
 export default function CareersPage() {
   return (

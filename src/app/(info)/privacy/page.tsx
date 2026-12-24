@@ -1,11 +1,13 @@
 import React from 'react';
+import { pageMetadata } from '@/lib/site';
 import Link from 'next/link';
 import { Lock, Eye } from 'lucide-react';
 
-export const metadata = {
-  title: 'Privacy Policy - Math Quest',
+export const metadata = pageMetadata({
+  title: 'Privacy Policy',
   description: 'How Math Quest collects, uses, and protects your data.',
-};
+  path: '/privacy',
+});
 
 export default function PrivacyPage() {
   return (

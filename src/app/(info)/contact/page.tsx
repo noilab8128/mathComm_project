@@ -1,11 +1,13 @@
 import React from 'react';
+import { pageMetadata } from '@/lib/site';
 import Link from 'next/link';
 import { Mail, MessageSquare, HelpCircle } from 'lucide-react';
 
-export const metadata = {
-  title: 'Contact & Support - Math Quest',
+export const metadata = pageMetadata({
+  title: 'Contact & Support',
   description: 'Get in touch with the Math Quest team for support, inquiries, or feedback.',
-};
+  path: '/contact',
+});
 
 export default function ContactPage() {
   return (

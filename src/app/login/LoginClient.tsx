@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Loader2, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
+import { safeNext } from "@/lib/safeNext";
 
 import Turnstile, { useTurnstile } from "react-turnstile";
 import { isValidPassword, PASSWORD_POLICY_MESSAGE } from "@/lib/credentials";
@@ -23,6 +24,9 @@ function LoginContent({ sample }: { sample: LoginSample }) {
     const searchParams = useSearchParams();
     const router = useRouter();
     const modeParam = searchParams.get("mode");
+    // Where to go afterwards, e.g. a problem opened from a public ladder page (src/lib/safeNext.ts)
+    const nextParam = searchParams.get("next");
+    const afterLogin = safeNext(nextParam) ?? "/dashboard";
 
     const [isLoading, setIsLoading] = useState<"google" | "facebook" | "credentials" | false>(false);
     const [isRegistering, setIsRegistering] = useState(modeParam === "signup");
@@ -40,9 +44,9 @@ function LoginContent({ sample }: { sample: LoginSample }) {
 
     useEffect(() => {
         if (status === "authenticated") {
-            router.push("/dashboard");
+            router.push(afterLogin);
         }
-    }, [status, router]);
+    }, [status, router, afterLogin]);
 
     useEffect(() => {
         if (modeParam === "signup") {
@@ -57,7 +61,10 @@ function LoginContent({ sample }: { sample: LoginSample }) {
         setRegistrationSuccess(false);
         setErrorMsg("");
         // Optional: Update URL to reflect state without hard reload
-        router.replace(mode === "signup" ? "/login?mode=signup" : "/login", { scroll: false });
+        const sp = new URLSearchParams();
+        if (mode === "signup") sp.set("mode", "signup");
+        if (safeNext(nextParam)) sp.set("next", nextParam!);
+        router.replace(sp.size ? `/login?${sp}` : "/login", { scroll: false });
     };
 
     const handleOAuthLogin = async (provider: "google" | "facebook") => {
@@ -65,7 +72,7 @@ function LoginContent({ sample }: { sample: LoginSample }) {
             setErrorMsg("");
             setIsLoading(provider);
             rememberKeepChoice(keepSignedIn);
-            await signIn(provider, { callbackUrl: "/dashboard" });
+            await signIn(provider, { callbackUrl: afterLogin });
         } catch (error) {
             console.error(`${provider} Login failed:`, error);
             setIsLoading(false);
@@ -127,8 +134,8 @@ function LoginContent({ sample }: { sample: LoginSample }) {
                 setIsLoading(false);
                 turnstile.reset();
             } else {
-                // Success, route to dashboard manually
-                router.push("/dashboard");
+                // Success, route to dashboard (or the page that sent them here) manually
+                router.push(afterLogin);
                 router.refresh();
             }
         } catch (error: unknown) {

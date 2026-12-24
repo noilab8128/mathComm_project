@@ -8,6 +8,7 @@ import {
     ArrowRight, ArrowLeft, CheckCircle2, Target, ChevronDown, ChevronUp, Loader2
 } from "lucide-react";
 import { Category } from "@/lib/categories";
+import { safeNext } from "@/lib/safeNext";
 
 // --- Static Data ---
 const ROLES = [
@@ -153,7 +154,8 @@ export default function OnboardingPage() {
             }
 
             await update(); // reloads is_onboarded (now true) from the database
-            router.push("/dashboard");
+            // Came from a public ladder page: go on to that problem (src/lib/safeNext.ts)
+            router.push(safeNext(new URLSearchParams(window.location.search).get("next")) ?? "/dashboard");
             router.refresh();
         } catch (error) {
             console.error("Failed to complete onboarding:", error);

@@ -1,11 +1,13 @@
 import React from 'react';
+import { pageMetadata } from '@/lib/site';
 import Link from 'next/link';
 import { Users, Heart, AlertTriangle } from 'lucide-react';
 
-export const metadata = {
-  title: 'Community Guidelines - Math Quest',
+export const metadata = pageMetadata({
+  title: 'Community Guidelines',
   description: 'Rules and expectations for participating in the Math Quest community.',
-};
+  path: '/community-guidelines',
+});
 
 export default function CommunityGuidelinesPage() {
   return (
