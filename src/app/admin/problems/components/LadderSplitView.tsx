@@ -130,6 +130,25 @@ export function LadderSplitView({ units, problems, onEdit, onDelete, codes, foot
 
     const [selectedId, setSelectedId] = React.useState<string | null>(null);
     const [showSetup, setShowSetup] = React.useState(false);
+    // "Login page" picks changed here, before the list is loaded again (problems.show_on_login)
+    const [loginPick, setLoginPick] = React.useState<Record<string, boolean>>({});
+    const [loginPickError, setLoginPickError] = React.useState<string | null>(null);
+    const toggleLoginPick = async (p: Problem) => {
+        const show = !(loginPick[p.id] ?? p.showOnLogin === true);
+        setLoginPickError(null);
+        setLoginPick((m) => ({ ...m, [p.id]: show }));
+        try {
+            const res = await fetch(`/api/admin/problems/${encodeURIComponent(p.id)}/login-sample`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ show }),
+            });
+            if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || "Could not save");
+        } catch (e) {
+            setLoginPick((m) => ({ ...m, [p.id]: !show }));
+            setLoginPickError(e instanceof Error ? e.message : "Could not save");
+        }
+    };
     const selected = units.find((u) => u.id === selectedId) ?? units[0] ?? null;
 
     const choose = (id: string) => {
@@ -225,9 +244,26 @@ export function LadderSplitView({ units, problems, onEdit, onDelete, codes, foot
                                     .filter(Boolean).join(" · ")}
                             </p>
                         </div>
-                        <Button asChild variant="outline" size="sm" className="shrink-0">
-                            <Link href={`/admin/reviews/${climb[0].id}`}>Review from {steps.length > 0 ? "Step 1" : "here"}</Link>
-                        </Button>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                            {(() => {
+                                const on = loginPick[selected.id] ?? selected.showOnLogin === true;
+                                return (
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        aria-pressed={on}
+                                        onClick={() => toggleLoginPick(selected)}
+                                        className={on ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100" : ""}
+                                        title="Show this problem at random on the login page. Problems with LaTeX ($…$) or pictures, or longer than 600 characters, are skipped there."
+                                    >
+                                        {on ? "✓ On login page" : "Login page"}
+                                    </Button>
+                                );
+                            })()}
+                            <Button asChild variant="outline" size="sm">
+                                <Link href={`/admin/reviews/${climb[0].id}`}>Review from {steps.length > 0 ? "Step 1" : "here"}</Link>
+                            </Button>
+                        </div>
                     </div>
                     <div className="mt-2 flex flex-wrap items-center gap-1">
                         <Badge variant="outline" className={`${chip} ${approved === climb.length ? REVIEW.approved.cls : REVIEW.pending.cls}`}>
@@ -235,6 +271,7 @@ export function LadderSplitView({ units, problems, onEdit, onDelete, codes, foot
                         </Badge>
                         {hidden > 0 && <Badge variant="outline" className={`${chip} bg-slate-200 text-slate-700 border-slate-300`}>{hidden} hidden</Badge>}
                         {flags > 0 && <Badge variant="outline" className={`${chip} bg-amber-50 text-amber-800 border-amber-200`}>⚠ {flags} flagged</Badge>}
+                        {loginPickError && <span className="text-xs text-red-600" role="alert">{loginPickError}</span>}
                     </div>
                 </header>
 

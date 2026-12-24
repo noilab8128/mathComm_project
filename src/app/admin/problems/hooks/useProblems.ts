@@ -134,6 +134,7 @@ export function useProblems() {
                     isReviewed: sp.is_reviewed,
                     // Hidden from students (problem_visibility.sql); null hiddenIds = could not be checked
                     isHidden: hidden.has(sp.id),
+                    showOnLogin: sp.show_on_login === true,
                     // Review state (problem_verification_status), shown on each row
                     reviewStatus: statusById?.[sp.id]?.reviewStatus ?? null,
                     autoStatus: statusById?.[sp.id]?.autoStatus ?? null,

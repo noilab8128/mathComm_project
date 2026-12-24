@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import { Users, BookOpen, Megaphone, Home, LogOut, ChevronLeft, ChevronRight, Menu, X, ShieldAlert, User, Settings, PanelLeftClose, PanelLeftOpen, ClipboardCheck, Sparkles, MessagesSquare } from "lucide-react";
 import { isAdminRole, isRole, ROLE_LABELS } from "@/lib/roles";
 import { signOut, useSession } from "next-auth/react";
+import { useStaffSessionActivity } from "@/hooks/useStaffSessionActivity";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -22,6 +23,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     const { data: session, status } = useSession();
     // Until the session is known, show placeholders instead of guessing the role (no reviewer menu flash for admins).
     const sessionLoading = status === "loading";
+    // Keeps the 1-hour inactivity limit for admins and reviewers honest, and leaves for /login when the session ends
+    useStaffSessionActivity();
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isDesktopCollapsed, setIsDesktopCollapsed] = useState(false);
 

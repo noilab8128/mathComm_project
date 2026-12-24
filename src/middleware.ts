@@ -2,10 +2,12 @@
 import { withAuth } from "next-auth/middleware";
 import { NextResponse } from "next/server";
 import { canReview, isAdminRole, reviewerMayOpen } from "@/lib/roles";
+import { sessionExpired } from "@/lib/sessionPolicy";
 
 export default withAuth(
     function middleware(req) {
-        const isAuth = !!req.nextauth.token;
+        // A session past its overall or inactivity limit counts as signed out (src/lib/sessionPolicy.ts)
+        const isAuth = !!req.nextauth.token && !sessionExpired(req.nextauth.token);
         const url = req.nextUrl.clone();
 
         // Root is landing, it's public. Dashboard requires auth.
@@ -64,8 +66,8 @@ export default withAuth(
                     url.pathname === "/" || url.pathname === "/login" || url.pathname === "/top-secret" ||
                     INFO_PAGES.includes(url.pathname);
 
-                // Return true if authenticated or if accessing public pages
-                return !!token || isPublicRoute;
+                // Return true if signed in (and the session has not run out) or if accessing public pages
+                return (!!token && !sessionExpired(token)) || isPublicRoute;
             },
         },
     }

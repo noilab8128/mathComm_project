@@ -35,6 +35,8 @@ export interface Problem {
     source?: string;
     isReviewed?: boolean;
     isHidden?: boolean;
+    /** Picked to appear at random on the login page (problems.show_on_login, supabase/sql/login_sample.sql) */
+    showOnLogin?: boolean;
     reviewStatus?: string | null; // pending | needs_recheck | changes_requested | rejected | approved
     autoStatus?: string | null;   // passed | warning | failed | unverified     // students cannot see it (not approved yet, or rejected); see problem_visibility.sql
     reviewerId?: string;

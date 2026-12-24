@@ -10,6 +10,7 @@ import { verifyTurnstileToken } from "./turnstile";
 import { loginEmailRateLimiter, loginIpRateLimiter } from "./rate-limit";
 import { escapeLike, getClientIp, normalizeEmail } from "./credentials";
 import { canReview, isAdminRole } from "./roles";
+import { KEEP_SIGNED_IN_COOKIE, SESSION_LIMITS, sessionExpired } from "./sessionPolicy";
 
 // One message for every failed sign-in, so the form does not reveal which emails have accounts.
 const INVALID_LOGIN = "Invalid email or password";
@@ -150,7 +151,9 @@ export const authOptions: NextAuthOptions = {
     ],
     session: {
         strategy: "jwt",
-        maxAge: 7 * 24 * 60 * 60, // 7 days
+        // 7 days without a visit. The overall limits (30 days, 12 hours, staff 24 hours / 1 hour idle) are in
+        // src/lib/sessionPolicy.ts and checked in jwt() below.
+        maxAge: SESSION_LIMITS.idleSeconds,
     },
     pages: {
         signIn: "/login",
@@ -167,10 +170,21 @@ export const authOptions: NextAuthOptions = {
             return session;
         },
         async jwt({ token, user, trigger }) {
+            const now = Date.now();
             if (user) {
                 token.sub = user.id;
+                token.authTime = now;
+                token.lastSeen = now;
+                token.keep = await keepSignedInChoice();
                 return refreshClaims(token);
             }
+
+            // The overall limit and the admin/reviewer inactivity limit (src/lib/sessionPolicy.ts). Throwing here makes
+            // NextAuth delete the session cookie, so the browser is signed out and getServerSession() returns null.
+            if (sessionExpired(token, now)) throw new Error("Session expired");
+            // Sessions from before 2026-12-24 start their overall clock now
+            if (typeof token.authTime !== "number") token.authTime = now;
+            token.lastSeen = now;
 
             // `update()` from the browser only asks for a refresh: the values it sends are ignored and
             // everything is read again from the database. The same happens every few minutes, so a removed
@@ -183,6 +197,19 @@ export const authOptions: NextAuthOptions = {
         },
     },
 };
+
+/**
+ * "Keep me signed in" from the login page (a short-lived cookie set just before signing in, so it also works for
+ * Google and Facebook). Missing or unreadable → keep (the default on the page).
+ */
+async function keepSignedInChoice(): Promise<boolean> {
+    try {
+        const { cookies } = await import("next/headers");
+        return (await cookies()).get(KEEP_SIGNED_IN_COOKIE)?.value !== "0";
+    } catch {
+        return true;
+    }
+}
 
 /** The current role of a user, read from `user_roles` in the database, or null when the check failed. */
 async function roleInDatabase(userId: string): Promise<string | null> {
