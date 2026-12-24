@@ -10,6 +10,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import Turnstile, { useTurnstile } from "react-turnstile";
 import { isValidPassword, PASSWORD_POLICY_MESSAGE } from "@/lib/credentials";
 import { KEEP_SIGNED_IN_COOKIE } from "@/lib/sessionPolicy";
+import { FACEBOOK_LOGIN } from "@/lib/signInMethods";
 import type { LoginSample } from "@/lib/loginSample";
 
 /** Tells the server about "Keep me signed in" for the sign-in that starts now (read once in the jwt() callback). */
@@ -208,6 +209,8 @@ function LoginContent({ sample }: { sample: LoginSample }) {
                     )}
                     Continue with Google
                 </Button>
+                {/* Off until the Facebook app is active again (src/lib/signInMethods.ts) */}
+                {FACEBOOK_LOGIN && (
                 <Button
                     onClick={() => handleOAuthLogin("facebook")}
                     disabled={isLoading !== false || !turnstileToken}
@@ -222,6 +225,7 @@ function LoginContent({ sample }: { sample: LoginSample }) {
                     )}
                     Continue with Facebook
                 </Button>
+                )}
             </div>
 
             <div className="my-6 flex items-center gap-3 text-xs text-slate-400">

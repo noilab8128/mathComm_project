@@ -10,6 +10,7 @@ import { verifyTurnstileToken } from "./turnstile";
 import { loginEmailRateLimiter, loginIpRateLimiter } from "./rate-limit";
 import { escapeLike, getClientIp, normalizeEmail } from "./credentials";
 import { canReview, isAdminRole } from "./roles";
+import { FACEBOOK_LOGIN } from "./signInMethods";
 import { KEEP_SIGNED_IN_COOKIE, SESSION_LIMITS, sessionExpired } from "./sessionPolicy";
 
 // One message for every failed sign-in, so the form does not reveal which emails have accounts.
@@ -85,10 +86,13 @@ export const authOptions: NextAuthOptions = {
                 }
             }
         }),
-        FacebookProvider({
-            clientId: process.env.FACEBOOK_CLIENT_ID as string,
-            clientSecret: process.env.FACEBOOK_CLIENT_SECRET as string,
-        }),
+        // Off until the Facebook app is active again (src/lib/signInMethods.ts)
+        ...(FACEBOOK_LOGIN
+            ? [FacebookProvider({
+                clientId: process.env.FACEBOOK_CLIENT_ID as string,
+                clientSecret: process.env.FACEBOOK_CLIENT_SECRET as string,
+            })]
+            : []),
         CredentialsProvider({
             name: "Credentials",
             credentials: {

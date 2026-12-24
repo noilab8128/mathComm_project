@@ -92,7 +92,7 @@ export default function ContactPage() {
               <div>
                 <h3 className="text-lg font-semibold text-slate-800 mb-2">I forgot my password. How can I reset it?</h3>
                 <p className="text-slate-600">
-                  Password reset by email is not available yet. If you signed up with Google or Facebook, sign in with that button instead. Otherwise, email noi.lab.8128@gmail.com from the address of your account and we will help you.
+                  Password reset by email is not available yet. If you signed up with Google, sign in with the Google button instead. Otherwise, email noi.lab.8128@gmail.com from the address of your account and we will help you.
                 </p>
               </div>
               {/* FAQ Item 3 */}
