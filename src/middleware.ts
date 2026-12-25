@@ -61,17 +61,14 @@ export default withAuth(
             authorized: ({ req, token }) => {
                 const url = req.nextUrl.clone();
 
-                // Info pages (About, FAQ, legal, …) are public so visitors can read the Terms and
-                // Privacy Policy before signing up. Everything else still requires sign-in.
-                const INFO_PAGES = [
-                    "/about", "/faq", "/terms", "/privacy", "/cookie-policy", "/community-guidelines",
-                    "/contact", "/team", "/vision", "/roadmap", "/careers", "/partners", "/social-impact",
-                ];
-                const isPublicRoute =
-                    url.pathname === "/" || url.pathname === "/login" || url.pathname === "/top-secret" ||
-                    INFO_PAGES.includes(url.pathname) ||
-                    // Public ladder pages (src/app/(info)/ladders)
-                    url.pathname === "/ladders" || url.pathname.startsWith("/ladders/");
+                // Only the app itself needs sign-in. Everything else is public: the landing page, login, the info
+                // pages (About, FAQ, legal, …), the public ladder pages, and addresses that do not exist, so a
+                // mistyped link shows the 404 page instead of the sign-in page.
+                // A NEW PRIVATE PAGE MUST LIVE UNDER ONE OF THESE PREFIXES (or be added here).
+                const PRIVATE_PREFIXES = ["/dashboard", "/settings", "/onboarding", "/admin"];
+                const isPublicRoute = !PRIVATE_PREFIXES.some(
+                    (p) => url.pathname === p || url.pathname.startsWith(`${p}/`),
+                );
 
                 // Return true if signed in (and the session has not run out) or if accessing public pages
                 return (!!token && !sessionExpired(token)) || isPublicRoute;

@@ -4,8 +4,11 @@ import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import Link from "next/link";
 import Header from "@/components/header";
+import SideNav from "@/components/SideNav";
+import Footer from "@/components/footer";
+import { isAdminRole } from "@/lib/roles";
+import { forgetShared } from "@/lib/sharedFetch";
 
 export default function SettingsPage() {
     const { data: session, update } = useSession();
@@ -77,6 +80,7 @@ export default function SettingsPage() {
                 throw new Error(data.message || "Failed to update profile");
             }
 
+            forgetShared(); // pages kept the old profile for up to 30 seconds (src/lib/sharedFetch.ts)
             setMessage({ text: "Profile updated successfully!", type: "success" });
 
             // Ask the server to reload the session from the database so the header updates
@@ -168,13 +172,15 @@ export default function SettingsPage() {
     };
 
     return (
-        <div className="min-h-screen bg-slate-50">
-        <Header noSideNav />
-        <div className="max-w-4xl mx-auto px-4 py-8">
-            <Link href="/dashboard" className="mb-4 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900">
-                <span aria-hidden="true">&larr;</span> Dashboard
-            </Link>
-            <h1 className="mb-8 text-xl font-semibold tracking-tight text-slate-900">Account settings</h1>
+        // Same frame as the other signed-in pages (Stats): header, left menu, footer in the content column
+        <div className="flex min-h-screen w-full flex-col text-slate-900">
+        <Header />
+        <div className="flex flex-1">
+        <SideNav active="settings" isAdmin={isAdminRole(session.user?.role)} />
+        <div className="flex min-w-0 flex-1 flex-col">
+        <main className="flex-1 p-4 pb-20 lg:p-6">
+        <div className="mx-auto max-w-4xl">
+            <h1 className="mb-6 text-xl font-semibold tracking-tight text-slate-900">Account settings</h1>
 
             {message && (
                 <div className={`p-4 mb-6 rounded-md ${message.type === 'success' ? 'bg-green-50 text-green-800 border-green-200' : 'bg-red-50 text-red-800 border-red-200'} border`}>
@@ -201,7 +207,6 @@ export default function SettingsPage() {
                             )}
                         </div>
                         <h2 className="text-xl font-semibold mb-1">{nickname || session.user?.name || "User"}</h2>
-                        <p className="text-slate-500 text-sm">{session.user?.email}</p>
 
                         <div className="mt-6 w-full pt-6 border-t border-slate-100">
                             <div className="flex justify-between text-sm mb-2">
@@ -219,12 +224,13 @@ export default function SettingsPage() {
                 {/* Right Column: Forms */}
                 <div className="md:col-span-2 space-y-8">
                     {/* Profile Information Form */}
-                    <div className="bg-white p-6 rounded-lg shadow-sm border border-slate-100">
-                        <h3 className="text-lg font-medium text-slate-900 mb-4 border-b pb-2">Profile Information</h3>
+                    <div className="rounded-lg border border-slate-200 bg-white p-6">
+                        <h3 className="mb-4 border-b border-slate-100 pb-2 text-base font-semibold text-slate-900">Profile Information</h3>
                         <form onSubmit={handleProfileUpdate} className="space-y-4">
                             <div>
-                                <label className="block text-sm font-medium text-slate-700 mb-1">Email / ID</label>
+                                <label htmlFor="set-email" className="block text-sm font-medium text-slate-700 mb-1">Email / ID</label>
                                 <input
+                                    id="set-email"
                                     type="email"
                                     value={session.user?.email || ""}
                                     disabled
@@ -234,10 +240,12 @@ export default function SettingsPage() {
                             </div>
 
                             <div>
-                                <label className="block text-sm font-medium text-slate-700 mb-1">Nickname</label>
+                                <label htmlFor="set-nickname" className="block text-sm font-medium text-slate-700 mb-1">Nickname</label>
                                 <input
+                                    id="set-nickname"
                                     type="text"
-                                    placeholder="MathGenius99"
+                                    autoComplete="nickname"
+                                    placeholder="Choose a nickname"
                                     value={nickname}
                                     onChange={(e) => setNickname(e.target.value)}
                                     className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-slate-400"
@@ -246,8 +254,9 @@ export default function SettingsPage() {
 
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-sm font-medium text-slate-700 mb-1">Gender (Optional)</label>
+                                    <label htmlFor="set-gender" className="block text-sm font-medium text-slate-700 mb-1">Gender (Optional)</label>
                                     <select
+                                        id="set-gender"
                                         value={gender}
                                         onChange={(e) => setGender(e.target.value)}
                                         className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-slate-400"
@@ -259,8 +268,9 @@ export default function SettingsPage() {
                                     </select>
                                 </div>
                                 <div>
-                                    <label className="block text-sm font-medium text-slate-700 mb-1">Language</label>
+                                    <label htmlFor="set-language" className="block text-sm font-medium text-slate-700 mb-1">Language</label>
                                     <select
+                                        id="set-language"
                                         value={language}
                                         onChange={(e) => setLanguage(e.target.value)}
                                         className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-slate-400"
@@ -274,8 +284,9 @@ export default function SettingsPage() {
                             </div>
 
                             <div>
-                                <label className="block text-sm font-medium text-slate-700 mb-1">Country / Region (Optional)</label>
+                                <label htmlFor="set-country" className="block text-sm font-medium text-slate-700 mb-1">Country / Region (Optional)</label>
                                 <select
+                                    id="set-country"
                                     value={country}
                                     onChange={(e) => setCountry(e.target.value)}
                                     className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-slate-400"
@@ -297,20 +308,22 @@ export default function SettingsPage() {
                                     disabled={isLoading}
                                     className="px-4 py-2 bg-slate-900 text-white rounded-md hover:bg-slate-800 disabled:opacity-50 transition-colors"
                                 >
-                                    {isLoading ? 'Saving...' : 'Save Profile Settings'}
+                                    {isLoading ? 'Saving...' : 'Save profile'}
                                 </button>
                             </div>
                         </form>
                     </div>
 
                     {/* Password Change Form */}
-                    <div className="bg-white p-6 rounded-lg shadow-sm border border-slate-100">
-                        <h3 className="text-lg font-medium text-slate-900 mb-4 border-b pb-2">Change Password</h3>
+                    <div className="rounded-lg border border-slate-200 bg-white p-6">
+                        <h3 className="mb-4 border-b border-slate-100 pb-2 text-base font-semibold text-slate-900">Change Password</h3>
                         <form onSubmit={handlePasswordUpdate} className="space-y-4">
                             <div>
-                                <label className="block text-sm font-medium text-slate-700 mb-1">Current Password</label>
+                                <label htmlFor="set-current-password" className="block text-sm font-medium text-slate-700 mb-1">Current Password</label>
                                 <input
+                                    id="set-current-password"
                                     type="password"
+                                    autoComplete="current-password"
                                     value={currentPassword}
                                     onChange={(e) => setCurrentPassword(e.target.value)}
                                     className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-slate-400"
@@ -319,9 +332,11 @@ export default function SettingsPage() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-sm font-medium text-slate-700 mb-1">New Password</label>
+                                <label htmlFor="set-new-password" className="block text-sm font-medium text-slate-700 mb-1">New Password</label>
                                 <input
+                                    id="set-new-password"
                                     type="password"
+                                    autoComplete="new-password"
                                     value={newPassword}
                                     onChange={(e) => setNewPassword(e.target.value)}
                                     className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-slate-400"
@@ -331,9 +346,11 @@ export default function SettingsPage() {
                                 />
                             </div>
                             <div>
-                                <label className="block text-sm font-medium text-slate-700 mb-1">Confirm New Password</label>
+                                <label htmlFor="set-confirm-password" className="block text-sm font-medium text-slate-700 mb-1">Confirm New Password</label>
                                 <input
+                                    id="set-confirm-password"
                                     type="password"
+                                    autoComplete="new-password"
                                     value={confirmPassword}
                                     onChange={(e) => setConfirmPassword(e.target.value)}
                                     className="w-full px-3 py-2 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-slate-400"
@@ -348,18 +365,19 @@ export default function SettingsPage() {
                                     disabled={isLoading}
                                     className="px-4 py-2 border border-slate-300 text-slate-700 rounded-md hover:bg-slate-50 disabled:opacity-50 transition-colors"
                                 >
-                                    {isLoading ? 'Updating...' : 'Update Password'}
+                                    {isLoading ? 'Updating...' : 'Update password'}
                                 </button>
                             </div>
                         </form>
                     </div>
 
-                    {/* Danger Zone: Testing / Reset */}
+                    {/* Danger Zone: Testing / Reset. Admins only: it also deletes the field levels and their history. */}
+                    {isAdminRole(session.user?.role) && (
                     <div className="bg-red-50 p-6 rounded-lg shadow-sm border border-red-100 mt-8">
                         <h3 className="text-lg font-medium text-red-900 mb-2">Danger Zone / Testing</h3>
                         <p className="text-sm text-red-700 mb-4">
                             For testing purposes, you can reset your onboarding state. 
-                            This will clear your selected goals, roles, and math categories, returning you to the onboarding flow.
+                            This clears your goals, role and fields, AND deletes your field levels and their history (the Skill Radar and Growth History in Stats). It cannot be undone. Visible to admins only.
                         </p>
                         <button
                             onClick={handleResetOnboarding}
@@ -369,9 +387,14 @@ export default function SettingsPage() {
                             {isLoading ? 'Processing...' : 'Reset Onboarding State'}
                         </button>
                     </div>
+                    )}
 
                 </div>
             </div>
+        </div>
+        </main>
+        <Footer compact />
+        </div>
         </div>
         </div>
     );

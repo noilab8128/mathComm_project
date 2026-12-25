@@ -30,7 +30,7 @@ export function RankingHelp({ variant = "link", className = "" }: { variant?: "l
             type="button"
             aria-label="How points work"
             title="How points work"
-            className={`inline-flex rounded text-slate-400 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-400 ${className}`}
+            className={`-m-[5px] inline-flex rounded p-[5px] text-slate-400 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-400 ${className}`}
           >
             <HelpCircle className="h-3.5 w-3.5" />
           </button>

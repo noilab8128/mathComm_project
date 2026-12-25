@@ -63,7 +63,7 @@ const Footer = ({ compact = false }: { compact?: boolean }) => {
                         <ul className="flex flex-wrap gap-x-4 gap-y-1">
                             {APP_LINKS.map((l) => (
                                 <li key={l.href}>
-                                    <Link href={l.href} className="transition-colors hover:text-slate-900">{l.label}</Link>
+                                    <Link href={l.href} className="inline-block py-1 transition-colors hover:text-slate-900">{l.label}</Link>
                                 </li>
                             ))}
                         </ul>

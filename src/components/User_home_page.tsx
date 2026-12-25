@@ -22,6 +22,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recha
 import { MathPreview } from "@/components/MathPreview";
 import { supabase, problemsAPI, problemHierarchiesAPI, getDifficultyLabel } from "@/lib/supabase";
 import { Sparkles } from "lucide-react";
+import { sharedJson } from "@/lib/sharedFetch";
 import { useMyQueue, useLikes, useStarts, type QueuedProblem } from "@/hooks/useUserInteractions";
 import { ProblemDialog, convertSupabaseProblem, type ProblemDisplay } from "@/components/ProblemDialog";
 
@@ -818,9 +819,9 @@ export default function UserHomePage() {
   useEffect(() => {
     const fetchPrefs = async () => {
       try {
-        const res = await fetch('/api/user/profile');
-        if (res.ok) {
-          const data = await res.json();
+        // Shared with the sidebar and the home cards (src/lib/sharedFetch.ts)
+        const data = await sharedJson<any>("/api/user/profile");
+        if (data) {
           setPrefs({
             interestedCategories: data.interested_categories || [],
             categoryLevels: data.category_levels || {},

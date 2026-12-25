@@ -25,11 +25,20 @@ type CommunityProps = {
 
 export default function Community({ activeTab = "all", onTabChange }: CommunityProps) {
   return (
-    <div className="mx-auto max-w-5xl p-4">
+    <div className="mx-auto max-w-5xl p-4 sm:p-6">
+      {/* Page title like Problems, Skill Tree and Statistics (UX audit 2026-12-25, M4) */}
+      <header className="mb-4">
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Community</h1>
+        <p className="mt-1 text-sm text-slate-500">Talk through problems and ideas with other learners.</p>
+      </header>
       <Tabs value={activeTab} onValueChange={(v) => onTabChange?.(v as CommunityTab)}>
-        <TabsList className="flex-wrap">
-          {TABS.map((t) => <TabsTrigger key={t.key} value={t.key}>{t.label}</TabsTrigger>)}
-          <TabsTrigger value="leaderboard">Leaderboard</TabsTrigger>
+        {/* One row; on narrow screens it scrolls sideways instead of wrapping into uneven rows (M2) */}
+        <TabsList className="max-w-full justify-start overflow-x-auto">
+          {TABS.map((t) => <TabsTrigger key={t.key} value={t.key} className="flex-none px-3">{t.label}</TabsTrigger>)}
+          <TabsTrigger value="leaderboard" className="flex-none px-3">
+            Leaderboard
+            <span className="rounded bg-slate-200 px-1 py-px text-[11px] font-medium text-slate-600">Soon</span>
+          </TabsTrigger>
         </TabsList>
         {TABS.map((t) => (
           <TabsContent key={t.key} value={t.key} className="mt-3">

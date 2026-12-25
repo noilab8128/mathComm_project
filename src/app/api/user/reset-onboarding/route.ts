@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@supabase/supabase-js";
 
 export async function POST() {
     try {
-        const session = await getServerSession(authOptions);
-
+        // Testing tool: it wipes the onboarding answers AND the field levels and their history
+        // (Stats' Skill Radar and Growth History), which cannot be undone. Admins only, checked in the database.
+        const session = await requireAdmin();
         if (!session?.user?.email) {
-            return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+            return NextResponse.json({ message: "Admins only" }, { status: 403 });
         }
 
         // Initialize Admin Supabase Client

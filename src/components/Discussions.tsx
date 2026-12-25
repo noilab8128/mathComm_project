@@ -113,10 +113,11 @@ export default function Discussions({ type, description }: { type: string; descr
                     <option value="">All fields</option>
                     {FIELD_TAGS.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
                 </select>
-                <div className="flex rounded-md border border-slate-200 bg-white p-0.5" role="group" aria-label="Sort">
+                {/* Same segmented buttons as the Problems filters (UX audit 2026-12-25, M2) */}
+                <div className="flex max-w-full overflow-x-auto rounded-md border border-slate-300" role="group" aria-label="Sort">
                     {sorts.map((s) => (
                         <button key={s.key} type="button" onClick={() => changeSort(s.key)} aria-pressed={sort === s.key}
-                            className={`rounded px-2.5 py-1 text-xs ${sort === s.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-50"}`}>{s.label}</button>
+                            className={`whitespace-nowrap border-l border-slate-300 px-2.5 py-1.5 text-sm first:border-l-0 sm:px-3 ${sort === s.key ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}>{s.label}</button>
                     ))}
                 </div>
                 {search && <button type="button" onClick={() => { setQuery(""); changeSearch(""); }} className="text-xs text-slate-500 underline">Clear search</button>}

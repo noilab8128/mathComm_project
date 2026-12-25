@@ -3,6 +3,7 @@
 // ("someone commented on your post", "replied to you", "accepted your answer", "a moderator hid ...").
 // The count is checked every minute while the page is in view; the list loads when the bell opens.
 
+import { forgetShared, sharedJson } from "@/lib/sharedFetch";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, Loader2 } from "lucide-react";
@@ -18,14 +19,16 @@ export default function NotificationBell() {
   const [loading, setLoading] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
-  const refreshCount = useCallback(async () => {
+  // The first count on a page reuses one loaded in the last 30 seconds (moving between app pages); the timer and
+  // window focus always ask again (src/lib/sharedFetch.ts)
+  const refreshCount = useCallback(async (fresh = true) => {
     if (document.visibilityState !== "visible") return;
-    const res = await fetch("/api/community/notifications?count=1").catch(() => null);
-    if (res?.ok) setUnread((await res.json()).unread ?? 0);
+    const data = await sharedJson<{ unread?: number }>("/api/community/notifications?count=1", { fresh });
+    if (data) setUnread(data.unread ?? 0);
   }, []);
 
   useEffect(() => {
-    refreshCount();
+    refreshCount(false);
     const t = setInterval(refreshCount, POLL_MS);
     const onFocus = () => refreshCount();
     window.addEventListener("focus", onFocus);
@@ -61,6 +64,7 @@ export default function NotificationBell() {
 
   const markRead = async (ids?: string[]) => {
     await fetch("/api/community/notifications", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ids ? { ids } : {}) }).catch(() => null);
+    forgetShared("/api/community/notifications"); // the kept count is out of date now
     setItems((list) => (list || []).map((n) => (!ids || ids.includes(n.id) ? { ...n, read: true } : n)));
     setUnread((u) => (ids ? Math.max(0, u - ids.length) : 0));
   };

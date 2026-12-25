@@ -8,7 +8,7 @@ import { signOut, useSession } from "next-auth/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { SidebarStats, STATS_CHANGED_EVENT } from "@/components/home/StatStrip";
-import { APP_PAGES, goToAppPage, type AppPage } from "@/components/appNav";
+import { APP_PAGES, appPageHref, goToAppPage, type AppPage } from "@/components/appNav";
 import { sharedJson } from "@/lib/sharedFetch";
 
 // The left menu, from 1024px wide. Narrower screens get the same pages in the header menu (src/components/header.tsx).
@@ -35,8 +35,11 @@ export default function SideNav({ active, onChange, isAdmin }: { active: string;
     return () => window.removeEventListener(STATS_CHANGED_EVENT, reload);
   }, [session?.user]);
 
-  const handleNav = (key: AppPage) => {
-    // Inside the dashboard the page switches in place; elsewhere it navigates (src/components/appNav.ts)
+  // Real links (open in a new tab, copy the address: UX audit 2026-12-25, M6). A plain click still switches the
+  // page in place inside the dashboard, as before (src/components/appNav.ts).
+  const handleNav = (e: React.MouseEvent<HTMLAnchorElement>, key: AppPage) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
     if (onChange && key !== "stats" && window.location.pathname === "/dashboard") onChange(key);
     else goToAppPage(key, router.push);
   };
@@ -48,9 +51,10 @@ export default function SideNav({ active, onChange, isAdmin }: { active: string;
         {APP_PAGES.map(({ key, label, icon: Icon }) => {
           const isActive = active === key;
           return (
-            <button
+            <a
               key={key}
-              onClick={() => handleNav(key)}
+              href={appPageHref(key)}
+              onClick={(e) => handleNav(e, key)}
               aria-current={isActive ? "page" : undefined}
               className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors ${
                 isActive
@@ -60,7 +64,7 @@ export default function SideNav({ active, onChange, isAdmin }: { active: string;
             >
               <Icon className={`h-4 w-4 ${isActive ? "text-slate-900" : "text-slate-400"}`} aria-hidden />
               <span>{label}</span>
-            </button>
+            </a>
           );
         })}
         {isAdmin && (

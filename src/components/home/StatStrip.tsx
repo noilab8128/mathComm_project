@@ -24,16 +24,16 @@ function Cell({ label, children, sub, variant }: { label: React.ReactNode; child
     return (
       <div className="min-w-0 px-2 py-2 text-center">
         <div className="tnum text-base font-semibold leading-tight tracking-tight text-slate-900">{children}</div>
-        <div className="truncate text-[10px] font-medium uppercase tracking-[0.06em] text-slate-500">{label}</div>
+        <div className="truncate text-[11px] font-medium uppercase tracking-[0.06em] text-slate-500">{label}</div>
       </div>
     );
   }
   if (variant === "column") {
     return (
       <div className="min-w-0 px-3 py-2">
-        <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">{label}</div>
+        <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-slate-500">{label}</div>
         <div className="tnum text-lg font-semibold leading-snug tracking-tight text-slate-900">{children}</div>
-        {sub && <div className="truncate text-[11px] text-slate-500">{sub}</div>}
+        {sub && <div className="truncate text-xs text-slate-500">{sub}</div>}
       </div>
     );
   }
@@ -68,12 +68,12 @@ export function StatStrip({ stats, solvedCount, variant = "row" }: { stats?: Use
   const toNext = Math.max(0, levelEnd - s.total_xp);
   const level = column ? (
     <div className="min-w-0 px-3 py-2" title={`${toNext} XP to level ${s.current_level + 1}`}>
-      <div className="text-[10px] font-medium uppercase tracking-[0.08em] text-slate-500">Level</div>
+      <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-slate-500">Level</div>
       <div className="tnum text-lg font-semibold leading-snug tracking-tight text-slate-900">{s.current_level}</div>
       <div className="mt-1 h-1 bg-slate-100" aria-hidden>
         <div className="h-1 bg-slate-900" style={{ width: `${pct}%` }} />
       </div>
-      <div className="tnum mt-0.5 truncate text-[11px] text-slate-500">{toNext} XP to next</div>
+      <div className="tnum mt-0.5 truncate text-xs text-slate-500">{toNext} XP to next</div>
     </div>
   ) : (
     <div className="min-w-0 px-5 py-4">
@@ -148,7 +148,7 @@ export function SidebarStats({ variant = "column" }: { variant?: "column" | "com
   return (
     <div>
       <StatStrip variant="column" stats={stats} solvedCount={solvedCount} />
-      <Link href="/dashboard/stats" className="mt-1.5 inline-block px-1 text-[11px] text-slate-500 hover:text-slate-900">
+      <Link href="/dashboard/stats" className="mt-1 inline-block px-1 py-1 text-xs text-slate-500 hover:text-slate-900">
         Statistics →
       </Link>
     </div>

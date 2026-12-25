@@ -1,6 +1,7 @@
 "use client"
 // Home's right column (below the lists on small screens): Today, Getting started (new users), Your fields,
 // Community, New ladders. Data from GET /api/home (src/lib/homeFeedTypes.ts).
+import { forgetShared } from "@/lib/sharedFetch";
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -179,7 +180,10 @@ const NOTE_TEXT: Record<CommunityNote["kind"], string> = {
 export function CommunityCard({ unread, notes, posts }: { unread: number; notes: CommunityNote[]; posts: CommunityPostLink[] }) {
   const router = useRouter();
   const openNote = (n: CommunityNote) => {
-    if (!n.read) fetch("/api/community/notifications", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [n.id] }) }).catch(() => {});
+    if (!n.read) {
+      fetch("/api/community/notifications", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [n.id] }) }).catch(() => {});
+      forgetShared("/api/community/notifications"); // the bell's kept count is out of date now
+    }
     if (n.postId) router.push(`/dashboard/community/${n.postId}${n.commentId && n.kind !== "hidden" ? `#comment-${n.commentId}` : ""}`);
   };
   const empty = notes.length === 0 && posts.length === 0;

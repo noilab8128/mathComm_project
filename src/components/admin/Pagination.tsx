@@ -55,6 +55,8 @@ export function Pagination({ currentPage, pageSize, totalCount, totalPages, disa
                     </select>
                 </label>
             </div>
+            {/* Page buttons and "Go to" only when there is more than one page (UX audit 2026-12-25, L4) */}
+            {last > 1 && (
             <div className="flex flex-wrap items-center gap-1">
                 <button type="button" className={`${pageButton} border-slate-200 bg-white text-slate-700 hover:bg-slate-100`} onClick={() => go(1)} disabled={disabled || currentPage === 1} aria-label="First page">«</button>
                 <button type="button" className={`${pageButton} border-slate-200 bg-white text-slate-700 hover:bg-slate-100`} onClick={() => go(currentPage - 1)} disabled={disabled || currentPage === 1} aria-label="Previous page">‹</button>
@@ -94,6 +96,7 @@ export function Pagination({ currentPage, pageSize, totalCount, totalPages, disa
                     <button type="submit" disabled={disabled || !jump} className={`${pageButton} border-slate-200 bg-white text-slate-700 hover:bg-slate-100`}>Go</button>
                 </form>
             </div>
+            )}
         </nav>
     );
 }

@@ -281,13 +281,19 @@ function LoginContent({ sample }: { sample: LoginSample }) {
                     )}
                 </div>
 
-                {/* Bot Protection Widget */}
-                <div className="flex min-h-[65px] justify-center">
+                {/* Bot Protection Widget: as wide as the fields above it ("flexible"); until it passes, every sign-in
+                    button is off, so say why (UX audit 2026-12-25, L3) */}
+                <div className="min-h-[65px]">
                     <Turnstile
                         sitekey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "1x00000000000000000000AA"} // Dummy testing key
                         onVerify={(token: string) => setTurnstileToken(token)}
                         theme="light"
+                        size="flexible"
+                        className="w-full"
                     />
+                    <p className="mt-1 min-h-4 text-xs text-slate-500" aria-live="polite">
+                        {turnstileToken ? "" : "Sign-in buttons turn on after the security check above."}
+                    </p>
                 </div>
 
                 <Button type="submit" disabled={isLoading !== false || !turnstileToken} className="h-10 w-full">

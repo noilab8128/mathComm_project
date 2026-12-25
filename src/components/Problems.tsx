@@ -343,16 +343,13 @@ export default function Problems() {
                             {step}
                           </span>
                         )}
-                        {r.status === "solved" ? (
-                          <span className="inline-flex flex-shrink-0 items-center gap-1 text-[11px] font-medium text-emerald-700">
-                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Solved
-                          </span>
-                        ) : r.status === "progress" ? (
-                          <span className="flex-shrink-0 rounded border border-amber-200 bg-amber-50 px-1.5 py-px text-[11px] text-amber-800">In progress</span>
-                        ) : null}
+                        {/* From 640px the status sits on the name line; on phones it moves to the line below so the
+                            ladder name is not cut short (UX audit 2026-12-25, M3) */}
+                        <span className="hidden sm:contents"><RowStatus status={r.status} /></span>
                       </span>
-                      <span className="mt-0.5 block truncate text-xs text-slate-500">
-                        {r.categoryPath ? r.categoryPath.split(" > ").join(" › ") : "Uncategorized"}
+                      <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-slate-500">
+                        <span className="contents sm:hidden"><RowStatus status={r.status} /></span>
+                        <span className="truncate">{r.categoryPath ? r.categoryPath.split(" > ").join(" › ") : "Uncategorized"}</span>
                       </span>
                     </button>
                     <span className="col-start-1 md:col-start-auto">
@@ -364,7 +361,7 @@ export default function Problems() {
                       onClick={() => toggleLike(r.id, (liked) => {
                         setData((d) => d && { ...d, rows: d.rows.map((x) => (x.id === r.id ? { ...x, likes: Math.max(0, x.likes + (liked ? 1 : -1)) } : x)) });
                       })}
-                      className="tnum hidden items-center justify-end gap-1 text-xs text-slate-500 hover:text-slate-900 md:flex"
+                      className="tnum hidden min-h-6 items-center justify-end gap-1 py-1 text-xs text-slate-500 hover:text-slate-900 md:flex"
                       title={likedIds.has(r.id) ? "Unlike" : "Like"}
                       aria-label={likedIds.has(r.id) ? `Unlike ${r.name}` : `Like ${r.name}`}
                       aria-pressed={likedIds.has(r.id)}
@@ -426,4 +423,17 @@ export default function Problems() {
       </Dialog>
     </div>
   );
+}
+
+/** "Solved" / "In progress" mark on a problem row (nothing when not started). */
+function RowStatus({ status }: { status: string | null | undefined }) {
+  if (status === "solved")
+    return (
+      <span className="inline-flex flex-shrink-0 items-center gap-1 text-[11px] font-medium text-emerald-700">
+        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Solved
+      </span>
+    );
+  if (status === "progress")
+    return <span className="flex-shrink-0 rounded border border-amber-200 bg-amber-50 px-1.5 py-px text-[11px] text-amber-800">In progress</span>;
+  return null;
 }

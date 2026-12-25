@@ -28,6 +28,12 @@ export function currentAppPage(): AppPage | null {
   return APP_PAGES.some((p) => p.key === page) ? (page as AppPage) : "dashboard";
 }
 
+/** Address of an app page (for links). */
+export function appPageHref(key: AppPage): string {
+  if (key === "stats") return "/dashboard/stats";
+  return key === "dashboard" ? "/dashboard" : `/dashboard?page=${key}`;
+}
+
 export function goToAppPage(key: AppPage, push: Push) {
   const onDashboard = window.location.pathname === "/dashboard";
   if (key === "stats") {
@@ -35,7 +41,7 @@ export function goToAppPage(key: AppPage, push: Push) {
   } else if (onDashboard) {
     window.dispatchEvent(new CustomEvent("navigate-to-page", { detail: { page: key } }));
   } else {
-    push(key === "dashboard" ? "/dashboard" : `/dashboard?page=${key}`);
+    push(appPageHref(key));
   }
 }
 

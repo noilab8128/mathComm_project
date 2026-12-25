@@ -353,12 +353,27 @@ function HierarchyPanel({
 // -------------------------------------------------------
 // Component: ProblemDialog
 // -------------------------------------------------------
+// Keyboard focus (UX audit 2026-12-25, M5): the window opens with focus on itself, so Enter cannot like the problem
+// by accident (the like button used to get it), and on close focus goes back to the button or link that opened it.
+// The browser loses track of that button by itself because Solve is disabled while the problem loads.
+let lastOpener: HTMLElement | null = null;
+if (typeof document !== "undefined") {
+  const remember = (el: Element | null) => {
+    const opener = el?.closest?.("button, a") as HTMLElement | null;
+    if (opener && !opener.closest("[role=dialog]")) lastOpener = opener;
+  };
+  document.addEventListener("pointerdown", (e) => remember(e.target as Element), true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") remember(document.activeElement); }, true);
+}
+
 // Lists mount one ProblemDialog per row, but only the opened one should load anything: DialogContent renders its
 // children only while the dialog is open, so all state, effects and requests live in ProblemDialogBody.
 export function ProblemDialog({ problem }: { problem: ProblemDisplay }) {
   return (
     <DialogContent
       showCloseButton={false}
+      onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus(); }}
+      onCloseAutoFocus={(e) => { if (lastOpener?.isConnected) { e.preventDefault(); lastOpener.focus(); } }}
       className="flex h-[100dvh] w-screen max-w-none flex-col overflow-hidden rounded-none border-0 bg-white p-0 shadow-xl sm:h-[90vh] sm:w-[98vw] sm:max-w-[1400px] sm:rounded-lg sm:border sm:border-slate-200"
     >
       <ProblemDialogBody problem={problem} />
