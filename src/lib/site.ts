@@ -16,7 +16,7 @@ export const SITE_OPERATOR = "M&B Math LLC";
 
 export const SITE_TITLE = "Math Quest: Olympiad math problems, one step at a time";
 export const SITE_DESCRIPTION =
-    "Competition math problems turned into ladders of short, solvable steps, from Kangaroo level to AMC, AIME and olympiad-style challenges. Free to start.";
+    "Original competition-style math problems in ladders of short, solvable steps, from a Kangaroo-level warm-up to an olympiad-style Challenge. Free to start.";
 
 /**
  * Netlify sets CONTEXT to "production", "deploy-preview" or "branch-deploy" during the build.

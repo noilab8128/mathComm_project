@@ -47,14 +47,17 @@ export async function isAdminNow(userId: string): Promise<boolean> {
     return isAdminRole((data as { role?: string } | null)?.role);
 }
 
-/** Display names: nickname, then name; never the email */
+/**
+ * Display names: the nickname, else "Member". Never the real name (from Google) or the email: other members
+ * see these names (2026-12-26, same rule as the leaderboard).
+ */
 export async function authors(ids: string[]): Promise<Map<string, { name: string; image: string | null }>> {
     const out = new Map<string, { name: string; image: string | null }>();
     const unique = [...new Set(ids.filter(Boolean))];
     if (!unique.length) return out;
-    const { data } = await db.schema("next_auth").from("users").select("id, name, nickname, image").in("id", unique);
-    for (const u of (data || []) as { id: string; name?: string; nickname?: string; image?: string }[]) {
-        out.set(u.id, { name: u.nickname || u.name || "Member", image: u.image || null });
+    const { data } = await db.schema("next_auth").from("users").select("id, nickname, image").in("id", unique);
+    for (const u of (data || []) as { id: string; nickname?: string | null; image?: string }[]) {
+        out.set(u.id, { name: u.nickname?.trim() || "Member", image: u.image || null });
     }
     return out;
 }

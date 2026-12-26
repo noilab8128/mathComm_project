@@ -12,7 +12,7 @@ export function GET() {
 
 Math Quest is a competition mathematics practice site for learners worldwide, run by M&B Math LLC.
 Each problem is a ladder: a few short steps that start at Kangaroo level and lead to one olympiad-style
-Challenge, with hints, theory notes and the real contest problems and open questions behind the idea.
+Challenge, with hints, theory notes, real contest problems that use the same idea, and open questions behind it.
 Fields: number theory, algebra, combinatorics, geometry, and probability and statistics.
 Problems are original and written in-house; every answer is checked by computer.
 Solving problems needs a free account.

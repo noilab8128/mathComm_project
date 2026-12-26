@@ -32,7 +32,7 @@ export async function GET() {
         const { data: usersData, error: usersError } = await adminSupabase
             .schema("next_auth")
             .from("users")
-            .select("id, name, nickname")
+            .select("id, nickname")
             .in("id", userIds);
 
         if (usersError) {
@@ -43,7 +43,8 @@ export async function GET() {
         const leaderboard = topStats.map(stat => {
             const user = usersData?.find(u => u.id === stat.user_id);
             return {
-                name: user?.nickname || user?.name || "Anonymous Mathlete",
+                // Public list (no sign-in needed): nickname only, never the real name from Google (2026-12-26)
+                name: user?.nickname?.trim() || "Anonymous Mathlete",
                 xp: stat.total_xp,
                 streak: stat.current_streak
             };

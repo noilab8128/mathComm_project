@@ -977,7 +977,7 @@ export default function UserHomePage() {
               <p className="text-xs text-amber-700 mb-3">
                 Your donation helps us keep Math Quest free and growing for students everywhere.
               </p>
-              <a href="https://paypal.me/mookwonseo" target="_blank" rel="noopener noreferrer">
+              <a href="https://paypal.me/noilab8128" target="_blank" rel="noopener noreferrer">
                 <Button size="sm" className="w-full gap-2 bg-amber-500 hover:bg-amber-600 text-white border-0">
                   <Heart className="h-4 w-4" />
                   Donate via PayPal

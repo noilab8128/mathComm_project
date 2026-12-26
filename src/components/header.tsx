@@ -142,7 +142,7 @@ const Header = ({ noSideNav = false }: { noSideNav?: boolean }) => {
                                             <HelpCircle className={menuIcon} aria-hidden />
                                             Help
                                         </Link>
-                                        <a href="https://paypal.me/mookwonseo" target="_blank" rel="noopener noreferrer" className={menuItem} onClick={close}>
+                                        <a href="https://paypal.me/noilab8128" target="_blank" rel="noopener noreferrer" className={menuItem} onClick={close}>
                                             <Heart className={menuIcon} aria-hidden />
                                             Support Math Quest
                                         </a>

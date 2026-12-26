@@ -18,15 +18,16 @@ export const metadata = {
 };
 
 // A real ladder (olympiad/ladders/LADDERS_v0.1.md, Ladder F), shown top-down: the Challenge on top.
+// No contest names on the steps: the problems are original, and a name like "AIME" reads as the source (2026-12-26).
 const LADDER = {
     name: "Carries Cost Nine",
     steps: [
-        { label: "Challenge", level: "AIME", d: 8, q: "Let Q(x) = x² + 9x. Add up s(Q(101 · 10ᵐ)) for m = 0, 1, …, 20." },
-        { label: "Step 5", level: "AMC 10", d: 6, q: "What is s(1001⁶)?" },
-        { label: "Step 4", level: "AMC 8", d: 5, q: "What is s(1001 × 1001 × 1001)?" },
-        { label: "Step 3", level: "MATHCOUNTS", d: 4, q: "s(A) = 50, s(B) = 40, and adding them carries 6 times. Find s(A + B)." },
-        { label: "Step 2", level: "MATHCOUNTS", d: 3, q: "Find s(4768) + s(1325) − s(4768 + 1325)." },
-        { label: "Step 1", level: "Kangaroo", d: 2, q: "Find s(999) + s(1) − s(1000)." },
+        { label: "Challenge", d: 8, q: "Let Q(x) = x² + 9x. Add up s(Q(101 · 10ᵐ)) for m = 0, 1, …, 20." },
+        { label: "Step 5", d: 6, q: "What is s(1001⁶)?" },
+        { label: "Step 4", d: 5, q: "What is s(1001 × 1001 × 1001)?" },
+        { label: "Step 3", d: 4, q: "s(A) = 50, s(B) = 40, and adding them carries 6 times. Find s(A + B)." },
+        { label: "Step 2", d: 3, q: "Find s(4768) + s(1325) − s(4768 + 1325)." },
+        { label: "Step 1", d: 2, q: "Find s(999) + s(1) − s(1000)." },
     ],
     frontier: "Erdős asked whether every power of 2 beyond 2⁸ uses the digit 2 in base 3. Still open.",
 };
@@ -45,7 +46,7 @@ const STEPS_EXPLAINED = [
     {
         n: "03",
         title: "Reach the Challenge",
-        body: "The last step is an AIME or olympiad-style problem built on the same idea. Then we show you the real contest problems and the open question behind it.",
+        body: "The last step is an olympiad-style Challenge built on the same idea. Then we show you real contest problems that use the idea, and the open question behind it.",
     },
 ];
 
@@ -84,7 +85,7 @@ function LadderPreview({ href }: { href: string | null }) {
                             <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
                                     <span className={`text-xs ${isChallenge ? "font-semibold text-slate-900" : "font-medium text-slate-600"}`}>
-                                        {s.label} <span className="font-normal text-slate-400">· {s.level}</span>
+                                        {s.label}
                                     </span>
                                     <DifficultyBadge difficulty={s.d} />
                                 </div>
@@ -136,8 +137,8 @@ export default async function LandingPage() {
                                 From a first idea to an Olympiad problem.
                             </h1>
                             <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-600">
-                                Math Quest turns competition problems into ladders of short, solvable steps. Each ladder starts at
-                                Kangaroo level, ends at an olympiad-style Challenge, and shows you the open question beyond it.
+                                Math Quest writes original competition-style problems as ladders of short, solvable steps. Each ladder
+                                starts at Kangaroo level, ends at an olympiad-style Challenge, and shows you the open question beyond it.
                             </p>
                             <div className="mt-8 flex flex-wrap items-center gap-3">
                                 <Link href="/login?mode=signup">

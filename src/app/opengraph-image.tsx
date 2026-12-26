@@ -7,10 +7,10 @@ export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
 const STEPS = [
-    { label: "Challenge", level: "AIME", dark: true },
-    { label: "Step 3", level: "AMC 10", dark: false },
-    { label: "Step 2", level: "MATHCOUNTS", dark: false },
-    { label: "Step 1", level: "Kangaroo", dark: false },
+    { label: "Challenge", level: "Hard", dark: true },
+    { label: "Step 3", level: "Medium", dark: false },
+    { label: "Step 2", level: "Medium", dark: false },
+    { label: "Step 1", level: "Easy", dark: false },
 ];
 
 export default function OpengraphImage() {

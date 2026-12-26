@@ -21,7 +21,7 @@ export default function PrivacyPage() {
               Privacy Policy
             </h1>
           </div>
-          {/* TODO: show "Effective Date: … / Last Updated: …" here once the dates are decided (hidden 2026-12-23: it showed "(e.g., June 1, 2026)") */}
+          <p className="text-slate-500">Last Updated: December 26, 2026</p>
         </div>
       </section>
 
@@ -38,9 +38,11 @@ export default function PrivacyPage() {
               <h2 className="font-serif text-2xl font-bold text-slate-800 mb-4">1. Information We Collect</h2>
               <p>We collect information to provide better services to all our users. The types of information we collect include:</p>
               <ul className="list-disc list-inside mt-2 space-y-2">
-                <li><strong>Information you provide to us:</strong> When you create an account, we collect your name, email address, password, and profile information (such as your chosen nickname).</li>
-                <li><strong>Information we get from your use of our Service:</strong> We collect data about the problems you solve, your learning progress, XP/Ranking points, and your interactions within community discussions.</li>
-                <li><strong>Device and Usage Information:</strong> We may collect information about your device type, IP address, browser type, operating system, and pages visited.</li>
+                <li><strong>Account information:</strong> your email address and password when you sign up with email (we store only a scrambled form of the password, called a hash, never the password itself). If you sign in with Google, we receive your name, email address and profile picture from Google.</li>
+                <li><strong>Profile information you choose to give:</strong> your nickname, and optionally your gender, country and language, and your answers during setup (for example whether you are a student, teacher or parent, and your goals).</li>
+                <li><strong>What you do on Math Quest:</strong> the problems you open, the answers and written solutions you submit, the feedback and scores you receive, your progress, XP, Ranking Points and streaks, the problems you like, and what you post in the community (including pictures you upload).</li>
+                <li><strong>Device and usage information:</strong> like most websites, our hosting provider receives your IP address, browser type, operating system and the pages you visit when your browser loads the site.</li>
+                <li><strong>Stored on your own device:</strong> we use cookies to keep you signed in, and your browser&apos;s local storage to keep drafts of solutions you have not submitted yet. See our <Link href="/cookie-policy" className="underline">Cookie Policy</Link>.</li>
               </ul>
             </div>
 
@@ -50,6 +52,7 @@ export default function PrivacyPage() {
               <ul className="list-disc list-inside mt-2 space-y-2">
                 <li>Provide, maintain, and improve our Service.</li>
                 <li>Personalize your learning experience and recommend appropriate math problems.</li>
+                <li>Check your answers, and give feedback and a score on written solutions with the help of an AI model (see Section 3).</li>
                 <li>Calculate your ranking, streaks, and achievements on the platform.</li>
                 <li>Communicate with you, including sending technical notices, updates, security alerts, and support messages.</li>
                 <li>Monitor and analyze trends, usage, and activities in connection with our Service.</li>
@@ -62,8 +65,23 @@ export default function PrivacyPage() {
               <p>We do not sell your personal data. We may share your information in the following circumstances:</p>
               <ul className="list-disc list-inside mt-2 space-y-2">
                 <li><strong>With your consent:</strong> We may share data when you explicitly authorize us to do so.</li>
-                <li><strong>Service Providers:</strong> We employ third-party companies and individuals to facilitate our Service (e.g., Supabase for database hosting, Vercel for web hosting). These third parties have access to your Personal Data only to perform these tasks on our behalf and are obligated not to disclose or use it for any other purpose.</li>
+                <li>
+                  <strong>Service Providers:</strong> We use these companies to run the Service. They receive only what they need to do their task for us:
+                  <ul className="list-disc list-inside ml-6 mt-2 space-y-1">
+                    <li><strong>Netlify</strong> hosts the website.</li>
+                    <li><strong>Supabase</strong> stores our database and the pictures you upload.</li>
+                    <li><strong>OpenAI</strong> reads a written solution when you submit one for feedback. We send the problem and the text of your solution only, not your name or email address.</li>
+                    <li><strong>Cloudflare Turnstile</strong> runs the security check on the sign-in and sign-up pages, to keep out automated sign-ups.</li>
+                    <li><strong>Google</strong> signs you in if you choose &quot;Continue with Google&quot;.</li>
+                    <li><strong>jsDelivr</strong> delivers the files that draw math formulas, so your browser contacts it when a page shows math.</li>
+                  </ul>
+                </li>
                 <li><strong>For Legal Reasons:</strong> We may disclose your information if required to do so by law or in response to valid requests by public authorities.</li>
+              </ul>
+              <h3 className="font-serif text-xl font-bold text-slate-800 mt-6 mb-2">What other people can see</h3>
+              <ul className="list-disc list-inside mt-2 space-y-2">
+                <li><strong>Leaderboard:</strong> anyone, even without an account, can see the top players&apos; nickname, XP and streak. If you have not set a nickname, you are shown as &quot;Anonymous Mathlete&quot;. Your real name and email address are never shown there.</li>
+                <li><strong>Community:</strong> signed-in members can see your posts and comments with your nickname and profile picture. If you have not set a nickname, you are shown as &quot;Member&quot;; your real name and email address are not shown. You can set a nickname at any time in Settings.</li>
               </ul>
             </div>
 
@@ -86,14 +104,17 @@ export default function PrivacyPage() {
                 <li>The right to data portability.</li>
               </ul>
               <p className="mt-4">
-                To exercise these rights, please contact us using the information in Section 8.
+                You can change your nickname and profile in Settings. To get a copy of your data, or to delete your account and the data linked to it, email us from the address on your account using the information in Section 8.
               </p>
             </div>
 
             <div>
               <h2 className="font-serif text-2xl font-bold text-slate-800 mb-4">6. Children's Privacy</h2>
               <p>
-                Our Service may be used by individuals under the age of 13 only with the consent of a parent or guardian. We do not knowingly collect personally identifiable information from children under 13 without verifiable parental consent. If we become aware that we have collected Personal Data from a child without verification of parental consent, we take steps to remove that information from our servers.
+                Math Quest is meant for users aged 13 and older. A child under 13 may use it only if a parent or guardian creates the account or agrees to it and stays involved. We do not knowingly collect personal information from children under 13 without a parent&apos;s or guardian&apos;s consent.
+              </p>
+              <p className="mt-4">
+                If you are a parent or guardian and believe your child under 13 has an account without your consent, email us using the information in Section 8. We will delete the account and the information linked to it. A parent or guardian can also ask us at any time to see or delete their child&apos;s information.
               </p>
             </div>
 
