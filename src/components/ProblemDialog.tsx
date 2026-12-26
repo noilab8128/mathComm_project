@@ -112,6 +112,13 @@ function useWideLayout() {
 /** Sources that are our own ladder sets, not a competition: not shown to students */
 const INTERNAL_SOURCE = /mathquest/i;
 
+/**
+ * Level tags ("AMC 10", "AIME / junior olympiad", ...) say how hard a step is, not where it comes from: every
+ * problem is original. Students read them as a source, so they are not shown (2026-12-26). They stay in the
+ * database: the nightly checks and the review page use them for the step level.
+ */
+const LEVEL_TAG = /\b(kangaroo|mathcounts|amc|aime|olympiad)\b/i;
+
 /** "Cutting Colours — Step 2" -> "Step 2" (the ladder name is already on screen) */
 const stepName = (title: string) => title.split(" — ").pop() || title;
 
@@ -636,7 +643,7 @@ function ProblemDialogBody({ problem: initialProblem }: { problem: ProblemDispla
   const pathParts = (currentProblem.category_path || "").split(" > ");
   const ladderName = currentProblem.title.split(" — ")[0];
   const shownTags = (currentProblem.tags || []).filter(
-    (t) => !pathParts.includes(t) && t.toLowerCase() !== "ladder" && t !== ladderName,
+    (t) => !pathParts.includes(t) && t.toLowerCase() !== "ladder" && t !== ladderName && !LEVEL_TAG.test(t),
   );
   const pathIndex = pathOrder.findIndex((p) => p.id === currentProblem.id);
   const nextProblem = pathIndex > 0 ? pathOrder[pathIndex - 1] : null;
