@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { verifyTurnstileToken } from "@/lib/turnstile";
 import { authRateLimiter } from "@/lib/rate-limit";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { ageBlockCookie, checkAge, hasAgeBlock, MIN_AGE } from "@/lib/ageGate";
 import {
     BCRYPT_ROUNDS,
     PASSWORD_POLICY_MESSAGE,
@@ -24,7 +25,24 @@ export async function POST(req: Request) {
             );
         }
 
-        const { email: rawEmail, password, turnstileToken } = await req.json();
+        const { email: rawEmail, password, turnstileToken, birthDate, country } = await req.json();
+
+        // 0. Minimum age (src/lib/ageGate.ts), before anything is stored. Blocked for a day after a too-young answer.
+        if (hasAgeBlock(req.headers.get("cookie"))) {
+            return NextResponse.json(
+                { message: `Sorry, you need to be at least ${MIN_AGE} years old to create a Math Quest account.`, underAge: true },
+                { status: 403 }
+            );
+        }
+        const age = checkAge(birthDate, country);
+        if (!age.ok && age.reason === "under_age") {
+            const res = NextResponse.json({ message: age.message, underAge: true }, { status: 403 });
+            res.headers.append("Set-Cookie", ageBlockCookie(new URL(req.url).protocol === "https:"));
+            return res;
+        }
+        if (!age.ok) {
+            return NextResponse.json({ message: age.message }, { status: 400 });
+        }
 
         // 1. Basic validation
         const email = normalizeEmail(rawEmail);
@@ -72,6 +90,7 @@ export async function POST(req: Request) {
                     id: id,
                     email: email,
                     password_hash: hashedPassword,
+                    country: age.country, // the date of birth is not stored
                 }
             ]);
 

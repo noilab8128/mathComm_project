@@ -7,6 +7,7 @@ import { Menu, Settings, HelpCircle, LogOut, X, Search, Heart, ShieldAlert, Clip
 import { signOut, useSession } from "next-auth/react";
 import { canReview, isAdminRole } from "@/lib/roles";
 import NotificationBell from "@/components/community/NotificationBell";
+import { DONATE_URL } from "@/lib/site";
 import { APP_PAGES, currentAppPage, goToAppPage, searchProblems, type AppPage } from "@/components/appNav";
 
 const menuItem = "group flex w-full items-center px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 hover:text-slate-900";
@@ -92,6 +93,18 @@ const Header = ({ noSideNav = false }: { noSideNav?: boolean }) => {
 
                     {/* Right side */}
                     <div className="ml-auto flex items-center gap-1">
+                        {/* Donate, always in sight next to the bell (2026-12-27); the ☰ menu keeps "Support Math Quest" too */}
+                        <a
+                            href={DONATE_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label="Donate to Math Quest (opens PayPal)"
+                            title="Donate to Math Quest (PayPal)"
+                            className="mr-1 inline-flex h-9 items-center gap-1.5 rounded-md border border-rose-200 bg-rose-50 px-2.5 text-sm font-medium text-rose-700 transition-colors hover:border-rose-300 hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
+                        >
+                            <Heart className="h-4 w-4 fill-rose-500 text-rose-500" aria-hidden />
+                            <span className="hidden min-[380px]:inline">Donate</span>
+                        </a>
                         {session?.user && <NotificationBell />}
 
                         {/* Menu Toggle and Dropdown Container */}
@@ -142,7 +155,7 @@ const Header = ({ noSideNav = false }: { noSideNav?: boolean }) => {
                                             <HelpCircle className={menuIcon} aria-hidden />
                                             Help
                                         </Link>
-                                        <a href="https://paypal.me/noilab8128" target="_blank" rel="noopener noreferrer" className={menuItem} onClick={close}>
+                                        <a href={DONATE_URL} target="_blank" rel="noopener noreferrer" className={menuItem} onClick={close}>
                                             <Heart className={menuIcon} aria-hidden />
                                             Support Math Quest
                                         </a>

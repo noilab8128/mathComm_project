@@ -14,6 +14,9 @@ export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || process.env.URL || 
 export const SITE_NAME = "Math Quest";
 export const SITE_OPERATOR = "M&B Math LLC";
 
+/** Donations (PayPal): the header's Donate button, the ☰ menu and the Home card all use this one link */
+export const DONATE_URL = "https://paypal.me/noilab8128";
+
 export const SITE_TITLE = "Math Quest: Olympiad math problems, one step at a time";
 export const SITE_DESCRIPTION =
     "Original competition-style math problems in ladders of short, solvable steps, from a Kangaroo-level warm-up to an olympiad-style Challenge. Free to start.";

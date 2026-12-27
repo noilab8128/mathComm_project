@@ -37,7 +37,7 @@ export default function TermsPage() {
             <div>
               <h2 className="font-serif text-2xl font-bold text-slate-800 mb-4">1. Acceptance of Terms</h2>
               <p>
-                By creating an account, accessing, or using the Service, you confirm that you can form a binding contract with M&amp;B Math LLC, and that you accept these Terms. If you are under the age of majority in your jurisdiction, your parent or legal guardian must consent to these Terms on your behalf.
+                By creating an account, accessing, or using the Service, you confirm that you can form a binding contract with M&amp;B Math LLC, and that you accept these Terms. You must be at least 13 years old to create an account (at least 14 if you live in South Korea). If you are under the age of majority in your jurisdiction, your parent or legal guardian must consent to these Terms on your behalf.
               </p>
             </div>
 

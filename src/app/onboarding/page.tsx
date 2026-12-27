@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { useSession } from "next-auth/react";
+import { signOut, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { 
     GraduationCap, BookOpen, Calculator, Users, Plus, X, 
@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { Category } from "@/lib/categories";
 import { safeNext } from "@/lib/safeNext";
+import AgeFields, { EMPTY_AGE_FIELDS, ageFieldsComplete, birthDateOf, type AgeFieldsValue } from "@/components/AgeFields";
 
 // --- Static Data ---
 const ROLES = [
@@ -43,6 +44,52 @@ export default function OnboardingPage() {
     const [categories, setCategories] = useState<string[]>([]);
     const [levels, setLevels] = useState<Record<string, number>>({});
     
+    // Minimum age for accounts made with Google (src/lib/ageGate.ts): asked before the three steps.
+    // null = checking; email sign-ups were checked on the sign-up form and are not asked again.
+    const [ageNeeded, setAgeNeeded] = useState<boolean | null>(null);
+    const [agePassed, setAgePassed] = useState(false);
+    const [ageFields, setAgeFields] = useState<AgeFieldsValue>(EMPTY_AGE_FIELDS);
+    const [ageError, setAgeError] = useState("");
+    const [ageChecking, setAgeChecking] = useState(false);
+
+    /** Too young: the server has deleted the account; sign out to the sign-up page, which explains */
+    const leaveTooYoung = () => signOut({ callbackUrl: "/login?mode=signup" });
+
+    const submitAge = async (blockedAlready = false) => {
+        setAgeError("");
+        if (!blockedAlready && !ageFieldsComplete(ageFields)) {
+            setAgeError("Please enter your date of birth and where you live.");
+            return;
+        }
+        setAgeChecking(true);
+        try {
+            const res = await fetch("/api/user/age-check", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ birthDate: birthDateOf(ageFields), country: ageFields.country }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.status === 403 && data.underAge) return leaveTooYoung();
+            if (!res.ok) throw new Error(data.message || "Could not check your age. Please try again.");
+            setAgePassed(true);
+        } catch (e) {
+            setAgeError(e instanceof Error ? e.message : "Could not check your age. Please try again.");
+        } finally {
+            setAgeChecking(false);
+        }
+    };
+
+    React.useEffect(() => {
+        fetch("/api/user/age-check")
+            .then((r) => (r.ok ? r.json() : { needed: false }))
+            .then((d: { needed?: boolean; blocked?: boolean }) => {
+                setAgeNeeded(Boolean(d.needed));
+                if (d.needed && d.blocked) submitAge(true); // too young earlier today on this browser
+            })
+            .catch(() => setAgeNeeded(false)); // the server still checks when onboarding is saved
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
     // DB Categories State
     const [dbCategories, setDbCategories] = useState<Category[]>([]);
     const [isLoadingCategories, setIsLoadingCategories] = useState(true);
@@ -145,10 +192,20 @@ export default function OnboardingPage() {
                         interested_categories: categories,
                         category_levels: levels,
                     },
-                    is_onboarded: true
+                    is_onboarded: true,
+                    // Checked again on the server for accounts made with Google; the date of birth is not stored
+                    ...(ageNeeded ? { birthDate: birthDateOf(ageFields), country: ageFields.country } : {}),
                 })
             });
 
+            if (res.status === 403) {
+                const data = await res.json().catch(() => ({}));
+                if (data.underAge) {
+                    setAgePassed(false);
+                    setAgeError(data.message || "Please confirm your date of birth first.");
+                    return;
+                }
+            }
             if (!res.ok) {
                 throw new Error("Failed to save onboarding data. Please try again.");
             }
@@ -376,6 +433,42 @@ export default function OnboardingPage() {
         if (step === 2) return categories.length > 0;
         return true;
     };
+
+    if (ageNeeded === null) {
+        return (
+            <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+                <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+            </div>
+        );
+    }
+
+    if (ageNeeded && !agePassed) {
+        const select = "block h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-slate-500 focus:outline-none focus:ring-2 focus:ring-slate-200";
+        return (
+            <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+                <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-8 shadow-sm">
+                    <p className="text-xs font-medium uppercase tracking-[0.08em] text-slate-500">Before we start</p>
+                    <h1 className="mt-2 font-serif text-3xl font-semibold tracking-tight text-slate-900">A little about you</h1>
+                    <form
+                        className="mt-8 space-y-6"
+                        onSubmit={(e) => { e.preventDefault(); submitAge(); }}
+                    >
+                        <AgeFields value={ageFields} onChange={setAgeFields} idPrefix="onboarding" selectClassName={select} />
+                        {ageError && (
+                            <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{ageError}</div>
+                        )}
+                        <button
+                            type="submit"
+                            disabled={ageChecking}
+                            className="flex h-10 w-full items-center justify-center gap-2 rounded-md bg-slate-900 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:opacity-70"
+                        >
+                            {ageChecking ? <Loader2 className="h-4 w-4 animate-spin" /> : <>Continue <ArrowRight className="h-4 w-4" /></>}
+                        </button>
+                    </form>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">

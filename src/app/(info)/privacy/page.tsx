@@ -39,7 +39,8 @@ export default function PrivacyPage() {
               <p>We collect information to provide better services to all our users. The types of information we collect include:</p>
               <ul className="list-disc list-inside mt-2 space-y-2">
                 <li><strong>Account information:</strong> your email address and password when you sign up with email (we store only a scrambled form of the password, called a hash, never the password itself). If you sign in with Google, we receive your name, email address and profile picture from Google.</li>
-                <li><strong>Profile information you choose to give:</strong> your nickname, and optionally your gender, country and language, and your answers during setup (for example whether you are a student, teacher or parent, and your goals).</li>
+                <li><strong>Age check:</strong> your date of birth and country when you sign up (see Section 6; the date of birth is not kept).</li>
+                <li><strong>Profile information you choose to give:</strong> your nickname, and optionally your gender and language, and your answers during setup (for example whether you are a student, teacher or parent, and your goals).</li>
                 <li><strong>What you do on Math Quest:</strong> the problems you open, the answers and written solutions you submit, the feedback and scores you receive, your progress, XP, Ranking Points and streaks, the problems you like, and what you post in the community (including pictures you upload).</li>
                 <li><strong>Device and usage information:</strong> like most websites, our hosting provider receives your IP address, browser type, operating system and the pages you visit when your browser loads the site.</li>
                 <li><strong>Stored on your own device:</strong> we use cookies to keep you signed in, and your browser&apos;s local storage to keep drafts of solutions you have not submitted yet. See our <Link href="/cookie-policy" className="underline">Cookie Policy</Link>.</li>
@@ -111,10 +112,10 @@ export default function PrivacyPage() {
             <div>
               <h2 className="font-serif text-2xl font-bold text-slate-800 mb-4">6. Children's Privacy</h2>
               <p>
-                Math Quest is meant for users aged 13 and older. A child under 13 may use it only if a parent or guardian creates the account or agrees to it and stays involved. We do not knowingly collect personal information from children under 13 without a parent&apos;s or guardian&apos;s consent.
+                You must be at least 13 years old to create a Math Quest account (at least 14 if you live in South Korea). When you sign up, we ask for your date of birth and where you live to check this. We use your date of birth only for this check and do not keep it; we keep the country in your profile. If you are too young, no account is created (if you used Google, the account that was just made is deleted), and you cannot try again from the same browser for a day. Anyone can read the public pages without an account.
               </p>
               <p className="mt-4">
-                If you are a parent or guardian and believe your child under 13 has an account without your consent, email us using the information in Section 8. We will delete the account and the information linked to it. A parent or guardian can also ask us at any time to see or delete their child&apos;s information.
+                We do not knowingly collect personal information from children under 13 (under 14 in South Korea). If you are a parent or guardian and believe your child has an account anyway, email us using the information in Section 8, and we will delete the account and the information linked to it.
               </p>
             </div>
 

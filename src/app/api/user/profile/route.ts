@@ -5,6 +5,8 @@ import { authOptions } from "@/lib/auth";
 import { createClient } from "@supabase/supabase-js";
 import bcrypt from "bcryptjs";
 import { BCRYPT_ROUNDS, PASSWORD_POLICY_MESSAGE, isValidPassword } from "@/lib/credentials";
+import { checkAge, hasAgeBlock } from "@/lib/ageGate";
+import { ageGateState } from "@/lib/ageGateServer";
 
 export async function GET() {
     try {
@@ -171,6 +173,13 @@ export async function PUT(req: Request) {
         if (is_onboarded !== undefined) {
             if (typeof is_onboarded !== "boolean") {
                 return NextResponse.json({ message: "is_onboarded must be true or false" }, { status: 400 });
+            }
+            // A Google account finishes onboarding only with an age that passes (src/lib/ageGate.ts, 2026-12-27)
+            if (is_onboarded && session.user.id && (await ageGateState(session.user.id)).needed) {
+                const age = hasAgeBlock(req.headers.get("cookie")) ? null : checkAge(body.birthDate, body.country);
+                if (!age?.ok) {
+                    return NextResponse.json({ message: age?.message || "Please confirm your date of birth first.", underAge: true }, { status: 403 });
+                }
             }
             updateData.is_onboarded = is_onboarded;
         }

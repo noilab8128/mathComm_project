@@ -13,6 +13,8 @@ import { isValidPassword, PASSWORD_POLICY_MESSAGE } from "@/lib/credentials";
 import { KEEP_SIGNED_IN_COOKIE } from "@/lib/sessionPolicy";
 import { FACEBOOK_LOGIN } from "@/lib/signInMethods";
 import type { LoginSample } from "@/lib/loginSample";
+import AgeFields, { EMPTY_AGE_FIELDS, ageFieldsComplete, birthDateOf, type AgeFieldsValue } from "@/components/AgeFields";
+import { checkAge, hasAgeBlock, MIN_AGE } from "@/lib/ageGate";
 
 /** Tells the server about "Keep me signed in" for the sign-in that starts now (read once in the jwt() callback). */
 function rememberKeepChoice(keep: boolean) {
@@ -38,6 +40,9 @@ function LoginContent({ sample }: { sample: LoginSample }) {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+    // Sign-up only: date of birth and country for the minimum age (src/lib/ageGate.ts)
+    const [ageFields, setAgeFields] = useState<AgeFieldsValue>(EMPTY_AGE_FIELDS);
+    const [ageBlocked, setAgeBlocked] = useState(false);
     const turnstile = useTurnstile();
 
     const { status } = useSession();
@@ -47,6 +52,11 @@ function LoginContent({ sample }: { sample: LoginSample }) {
             router.push(afterLogin);
         }
     }, [status, router, afterLogin]);
+
+    // A too-young answer in the last day blocks sign-up on this browser (cookie set by the server)
+    useEffect(() => {
+        setAgeBlocked(hasAgeBlock(document.cookie));
+    }, []);
 
     useEffect(() => {
         if (modeParam === "signup") {
@@ -98,6 +108,19 @@ function LoginContent({ sample }: { sample: LoginSample }) {
             return;
         }
 
+        if (isRegistering) {
+            if (!ageFieldsComplete(ageFields)) {
+                setErrorMsg("Please enter your date of birth and where you live.");
+                return;
+            }
+            const age = checkAge(birthDateOf(ageFields), ageFields.country);
+            if (!age.ok && age.reason === "invalid") {
+                setErrorMsg(age.message);
+                return;
+            }
+            // Too young: the server answers, deletes nothing (nothing was stored) and sets the one-day block
+        }
+
         try {
             setIsLoading("credentials");
 
@@ -106,11 +129,16 @@ function LoginContent({ sample }: { sample: LoginSample }) {
                 const res = await fetch("/api/auth/register", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ email, password, turnstileToken }),
+                    body: JSON.stringify({ email, password, turnstileToken, birthDate: birthDateOf(ageFields), country: ageFields.country }),
                 });
 
                 if (!res.ok) {
                     const data = await res.json();
+                    if (data.underAge) {
+                        setAgeBlocked(true);
+                        setIsLoading(false);
+                        return;
+                    }
                     throw new Error(data.message || "Registration failed");
                 }
 
@@ -165,6 +193,22 @@ function LoginContent({ sample }: { sample: LoginSample }) {
                 </Button>
             </AuthFrame>
         )
+    }
+
+    // Too young to sign up (src/lib/ageGate.ts): no form, no hint of the cut-off
+    if (isRegistering && ageBlocked) {
+        return (
+            <AuthFrame sample={sample}>
+                <h1 className="text-2xl font-semibold tracking-tight text-slate-900">We can&apos;t create an account for you</h1>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                    Sorry, you need to be at least {MIN_AGE} years old (14 in South Korea) to create a Math Quest account.
+                    You can still browse the public ladders.
+                </p>
+                <Link href="/ladders" className="mt-8 inline-flex h-10 w-full items-center justify-center rounded-md bg-slate-900 text-sm font-medium text-white hover:bg-slate-800">
+                    Browse ladders
+                </Link>
+            </AuthFrame>
+        );
     }
 
     return (
@@ -280,6 +324,8 @@ function LoginContent({ sample }: { sample: LoginSample }) {
                         <p className="mt-1.5 text-xs text-slate-500">At least 8 characters, with an uppercase letter, a lowercase letter and a number.</p>
                     )}
                 </div>
+
+                {isRegistering && <AgeFields value={ageFields} onChange={setAgeFields} idPrefix="signup" selectClassName={input} />}
 
                 {/* Bot Protection Widget: as wide as the fields above it ("flexible"); until it passes, every sign-in
                     button is off, so say why (UX audit 2026-12-25, L3) */}
