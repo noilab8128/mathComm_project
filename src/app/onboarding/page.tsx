@@ -81,7 +81,11 @@ export default function OnboardingPage() {
 
     React.useEffect(() => {
         fetch("/api/user/age-check")
-            .then((r) => (r.ok ? r.json() : { needed: false }))
+            .then((r) => {
+                // No session any more (e.g. the account was deleted by this check before the tab was closed)
+                if (r.status === 401) { signOut({ callbackUrl: "/login" }); return { needed: false }; }
+                return r.ok ? r.json() : { needed: false };
+            })
             .then((d: { needed?: boolean; blocked?: boolean }) => {
                 setAgeNeeded(Boolean(d.needed));
                 if (d.needed && d.blocked) submitAge(true); // too young earlier today on this browser

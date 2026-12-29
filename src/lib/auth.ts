@@ -41,6 +41,8 @@ async function loadUserClaims(userId: string) {
     if (roleError) console.error("Error fetching user role:", roleError.message);
 
     return {
+        // False only when the lookup worked and found no row: the account was deleted (e.g. the sign-up age check)
+        exists: profileError ? true : !!profile,
         role: (roleRow as { role?: string } | null)?.role || "user",
         nickname: profile?.nickname ?? undefined,
         is_onboarded: profile?.is_onboarded === true,
@@ -50,23 +52,28 @@ async function loadUserClaims(userId: string) {
 
 async function refreshClaims(token: JWT): Promise<JWT> {
     if (!token.sub) return token;
+    let claims: Awaited<ReturnType<typeof loadUserClaims>>;
     try {
-        const claims = await loadUserClaims(token.sub);
-        token.role = claims.role;
-        token.nickname = claims.nickname;
-        // Gender, country and language are no longer kept in the session (security item C4): every page receives the
-        // session, and only the settings page needs them (it reads /api/user/profile). Remove them from older tokens.
-        delete token.gender;
-        delete token.country;
-        delete token.language;
-        token.is_onboarded = claims.is_onboarded;
-        if (claims.image !== undefined) token.picture = claims.image;
-        token.claimsCheckedAt = Date.now();
+        claims = await loadUserClaims(token.sub);
     } catch (err) {
         console.error("Error refreshing session claims:", err);
         // Keep the old values, but never let a failed lookup keep an admin role.
         token.role = "user";
+        return token;
     }
+    // The account is gone (deleted by the sign-up age check, or by an admin): end the session. Throwing makes
+    // NextAuth delete the session cookie, as for an expired session (2026-12-30).
+    if (!claims.exists) throw new Error("Account no longer exists");
+    token.role = claims.role;
+    token.nickname = claims.nickname;
+    // Gender, country and language are no longer kept in the session (security item C4): every page receives the
+    // session, and only the settings page needs them (it reads /api/user/profile). Remove them from older tokens.
+    delete token.gender;
+    delete token.country;
+    delete token.language;
+    token.is_onboarded = claims.is_onboarded;
+    if (claims.image !== undefined) token.picture = claims.image;
+    token.claimsCheckedAt = Date.now();
     return token;
 }
 
@@ -193,8 +200,9 @@ export const authOptions: NextAuthOptions = {
             // `update()` from the browser only asks for a refresh: the values it sends are ignored and
             // everything is read again from the database. The same happens every few minutes, so a removed
             // admin role or a changed profile reaches the token without signing out.
+            // Accounts still in onboarding are read every time: the sign-up age check may have just deleted one.
             const checkedAt = typeof token.claimsCheckedAt === "number" ? token.claimsCheckedAt : 0;
-            if (trigger === "update" || Date.now() - checkedAt > CLAIMS_REFRESH_MS) {
+            if (trigger === "update" || token.is_onboarded !== true || Date.now() - checkedAt > CLAIMS_REFRESH_MS) {
                 return refreshClaims(token);
             }
             return token;
