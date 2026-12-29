@@ -93,14 +93,15 @@ const Header = ({ noSideNav = false }: { noSideNav?: boolean }) => {
 
                     {/* Right side */}
                     <div className="ml-auto flex items-center gap-1">
-                        {/* Donate, always in sight next to the bell (2026-12-27); the ☰ menu keeps "Support Math Quest" too */}
+                        {/* Donate, always in sight next to the bell (2026-12-27); the ☰ menu keeps "Support Math Quest" too.
+                            Neutral outline like the other header controls, only the heart in rose (2026-12-30). */}
                         <a
                             href={DONATE_URL}
                             target="_blank"
                             rel="noopener noreferrer"
                             aria-label="Donate to Math Quest (opens PayPal)"
                             title="Donate to Math Quest (PayPal)"
-                            className="mr-1 inline-flex h-9 items-center gap-1.5 rounded-md border border-rose-200 bg-rose-50 px-2.5 text-sm font-medium text-rose-700 transition-colors hover:border-rose-300 hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
+                            className="mr-1 inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-sm font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
                         >
                             <Heart className="h-4 w-4 fill-rose-500 text-rose-500" aria-hidden />
                             <span className="hidden min-[380px]:inline">Donate</span>
