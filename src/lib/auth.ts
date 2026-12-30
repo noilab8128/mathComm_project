@@ -46,7 +46,8 @@ async function loadUserClaims(userId: string) {
         role: (roleRow as { role?: string } | null)?.role || "user",
         nickname: profile?.nickname ?? undefined,
         is_onboarded: profile?.is_onboarded === true,
-        image: profile?.image ?? undefined,
+        // null = no photo (removed in Settings); undefined = the lookup failed, keep the token's value
+        image: profile ? ((profile.image as string | null) ?? null) : undefined,
     };
 }
 

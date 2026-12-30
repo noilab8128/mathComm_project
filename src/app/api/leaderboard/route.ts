@@ -12,11 +12,24 @@ export async function GET() {
         // Note: Supabase JS client doesn't support joining across schemas (public -> next_auth) directly 
         // in a single query unless there's a view.
         // We will fetch top stats first, then fetch their names from next_auth.users.
-        const { data: topStats, error: statsError } = await adminSupabase
+        // Admins and reviewers are left out: their test XP would push real students off the list (2026-12-30)
+        const { data: staffRows, error: staffError } = await adminSupabase
+            .from("user_roles")
+            .select("user_id")
+            .in("role", ["admin", "reviewer"]);
+        if (staffError) {
+            console.error("Error fetching staff for leaderboard:", staffError);
+            return NextResponse.json({ message: "Error fetching leaderboard" }, { status: 500 });
+        }
+        const staffIds = (staffRows || []).map((r) => (r as { user_id: string }).user_id);
+
+        let statsQuery = adminSupabase
             .from("user_stats")
             .select("user_id, total_xp, current_streak")
             .order("total_xp", { ascending: false })
             .limit(5);
+        if (staffIds.length > 0) statsQuery = statsQuery.not("user_id", "in", `(${staffIds.join(",")})`);
+        const { data: topStats, error: statsError } = await statsQuery;
 
         if (statsError) {
             console.error("Error fetching leaderboard stats:", statsError);

@@ -65,7 +65,6 @@ other users' roles or points. Never import it into a client component.
 | `auth/[...nextauth]` | — | NextAuth |
 | `auth/register` | POST | Email sign-up |
 | `user/profile` | GET, PUT | Profile, onboarding data, tier/points |
-| `user/reset-onboarding` | POST | Re-run onboarding |
 | `user/stats` | GET | Stats page data |
 | `user/queue` | GET, POST, DELETE | "My Queue" — max 5 problems |
 | `user/like` | GET, POST | Toggle like |

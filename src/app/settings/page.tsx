@@ -1,21 +1,62 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSession } from "next-auth/react";
-import { useRouter } from "next/navigation";
-import Image from "next/image";
 import Header from "@/components/header";
 import SideNav from "@/components/SideNav";
 import Footer from "@/components/footer";
 import { isAdminRole } from "@/lib/roles";
 import { forgetShared } from "@/lib/sharedFetch";
+import { squareAvatar } from "@/lib/imageUtils";
 
 export default function SettingsPage() {
     const { data: session, update } = useSession();
-    const router = useRouter();
 
     const [isLoading, setIsLoading] = useState(false);
     const [message, setMessage] = useState<{ text: string; type: "success" | "error" } | null>(null);
+    const [photoBusy, setPhotoBusy] = useState(false);
+    const photoInput = useRef<HTMLInputElement>(null);
+
+    // Profile photo (src/app/api/user/avatar): the browser crops it to a 512 x 512 square first
+    const changePhoto = async (file: File | undefined) => {
+        if (!file) return;
+        setMessage(null);
+        setPhotoBusy(true);
+        try {
+            const blob = await squareAvatar(file);
+            const form = new FormData();
+            form.append("file", blob, "avatar.jpg");
+            const res = await fetch("/api/user/avatar", { method: "POST", body: form });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || "Could not save the photo.");
+            forgetShared();
+            await update(); // reloads the photo address into the session (header, side menu)
+            setMessage({ text: "Profile photo updated.", type: "success" });
+        } catch (err) {
+            setMessage({ text: err instanceof Error ? err.message : "Could not save the photo.", type: "error" });
+        } finally {
+            setPhotoBusy(false);
+            if (photoInput.current) photoInput.current.value = "";
+        }
+    };
+
+    const removePhoto = async () => {
+        if (!confirm("Remove your profile photo? Your initial will be shown instead.")) return;
+        setMessage(null);
+        setPhotoBusy(true);
+        try {
+            const res = await fetch("/api/user/avatar", { method: "DELETE" });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || "Could not remove the photo.");
+            forgetShared();
+            await update();
+            setMessage({ text: "Profile photo removed.", type: "success" });
+        } catch (err) {
+            setMessage({ text: err instanceof Error ? err.message : "Could not remove the photo.", type: "error" });
+        } finally {
+            setPhotoBusy(false);
+        }
+    };
 
     // Profile State
     const [nickname, setNickname] = useState("");
@@ -139,38 +180,6 @@ export default function SettingsPage() {
         }
     };
 
-    const handleResetOnboarding = async () => {
-        if (!confirm("Are you sure you want to reset your onboarding state? This will clear your math category levels and you'll be redirected to the onboarding flow.")) return;
-
-        setIsLoading(true);
-        setMessage(null);
-
-        try {
-            const res = await fetch("/api/user/reset-onboarding", {
-                method: "POST",
-            });
-
-            if (!res.ok) {
-                const data = await res.json();
-                throw new Error(data.message || "Failed to reset onboarding");
-            }
-
-            // Update session so is_onboarded becomes false contextually
-            await update(); // reloads is_onboarded (now false) from the database
-            
-            setMessage({ text: "Onboarding reset successfully! Redirecting...", type: "success" });
-            
-            setTimeout(() => {
-                router.push("/onboarding");
-            }, 1000);
-
-        } catch (error: unknown) {
-            const err = error as Error;
-            setMessage({ text: err.message, type: "error" });
-            setIsLoading(false);
-        }
-    };
-
     return (
         // Same frame as the other signed-in pages (Stats): header, left menu, footer in the content column
         <div className="flex min-h-screen w-full flex-col text-slate-900">
@@ -192,20 +201,55 @@ export default function SettingsPage() {
                 {/* Left Column: Profile Card */}
                 <div className="md:col-span-1">
                     <div className="bg-white p-6 rounded-lg border border-slate-200 flex flex-col items-center text-center">
-                        <div className="relative w-32 h-32 mb-4">
+                        <div className="relative mb-3 h-32 w-32">
                             {session.user?.image ? (
-                                <Image
+                                // Google photo or our own (Supabase storage): a plain img, as in the side menu
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
                                     src={session.user.image}
-                                    alt="Profile"
-                                    fill
-                                    className="rounded-full object-cover border-4 border-slate-200"
+                                    alt="Your profile photo"
+                                    className="h-full w-full rounded-full border-4 border-slate-200 object-cover"
                                 />
                             ) : (
                                 <div className="w-full h-full rounded-full bg-slate-100 text-slate-700 flex items-center justify-center font-serif text-4xl font-semibold border border-slate-200">
                                     {session.user?.email?.[0].toUpperCase()}
                                 </div>
                             )}
+                            {photoBusy && (
+                                <div className="absolute inset-0 flex items-center justify-center rounded-full bg-white/70 text-xs font-medium text-slate-600">
+                                    Saving…
+                                </div>
+                            )}
                         </div>
+                        <input
+                            ref={photoInput}
+                            id="set-photo"
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            className="sr-only"
+                            onChange={(e) => changePhoto(e.target.files?.[0])}
+                        />
+                        <div className="mb-4 flex flex-wrap justify-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => photoInput.current?.click()}
+                                disabled={photoBusy}
+                                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                            >
+                                {session.user?.image ? "Change photo" : "Add photo"}
+                            </button>
+                            {session.user?.image && (
+                                <button
+                                    type="button"
+                                    onClick={removePhoto}
+                                    disabled={photoBusy}
+                                    className="rounded-md px-3 py-1.5 text-sm font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-50"
+                                >
+                                    Remove
+                                </button>
+                            )}
+                        </div>
+                        <p className="-mt-2 mb-4 text-xs text-slate-500">JPG, PNG or WebP. Shown in the header and Community.</p>
                         <h2 className="text-xl font-semibold mb-1">{nickname || session.user?.name || "User"}</h2>
 
                         <div className="mt-6 w-full pt-6 border-t border-slate-100">
@@ -371,23 +415,6 @@ export default function SettingsPage() {
                         </form>
                     </div>
 
-                    {/* Danger Zone: Testing / Reset. Admins only: it also deletes the field levels and their history. */}
-                    {isAdminRole(session.user?.role) && (
-                    <div className="bg-red-50 p-6 rounded-lg shadow-sm border border-red-100 mt-8">
-                        <h3 className="text-lg font-medium text-red-900 mb-2">Danger Zone / Testing</h3>
-                        <p className="text-sm text-red-700 mb-4">
-                            For testing purposes, you can reset your onboarding state. 
-                            This clears your goals, role and fields, AND deletes your field levels and their history (the Skill Radar and Growth History in Stats). It cannot be undone. Visible to admins only.
-                        </p>
-                        <button
-                            onClick={handleResetOnboarding}
-                            disabled={isLoading}
-                            className="px-4 py-2 bg-red-600 text-white font-medium rounded-md hover:bg-red-700 disabled:opacity-50 transition-colors"
-                        >
-                            {isLoading ? 'Processing...' : 'Reset Onboarding State'}
-                        </button>
-                    </div>
-                    )}
 
                 </div>
             </div>
