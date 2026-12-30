@@ -17,6 +17,7 @@ import { clearDraft, draftKey as makeDraftKey, readDraft, writeDraft, type Saved
 import { DifficultyBadge } from "@/components/DifficultyRating";
 import { getDifficultyLabel, calculateXP, type Problem as SupabaseProblem, problemHierarchiesAPI, problemsAPI } from "@/lib/supabase";
 import { useLikes } from "@/hooks/useUserInteractions";
+import ShareButton from "@/components/share/ShareButton";
 
 // -------------------------------------------------------
 // Types
@@ -40,6 +41,8 @@ export interface ProblemDisplay {
   likes_count?: number;
   starts_count?: number;
   completes_count?: number;
+  /** Public number (problems.problem_no): the shareable address /problems/<number> (2026-12-30) */
+  problem_no?: number | null;
 }
 
 interface GradingFeedback {
@@ -93,6 +96,7 @@ export function convertSupabaseProblem(sp: SupabaseProblem): ProblemDisplay {
     starts_count: sp.starts_count ?? 0,
     // @ts-ignore
     completes_count: sp.completes_count ?? 0,
+    problem_no: (sp as { problem_no?: number | null }).problem_no ?? null, // not in the generated types yet
   };
 }
 
@@ -682,6 +686,16 @@ function ProblemDialogBody({ problem: initialProblem }: { problem: ProblemDispla
                   <Heart className={`h-4 w-4 ${likedIds.has(currentProblem.id) ? "fill-current" : ""}`} />
                   <span className="tnum font-mono text-xs">{likeCount}</span>
                 </Button>
+                {/* Share (2026-12-30): links to the public problem page; "I solved…" once solved. Never the answer. */}
+                {currentProblem.problem_no ? (
+                  <ShareButton
+                    problemId={currentProblem.id}
+                    no={currentProblem.problem_no}
+                    title={currentProblem.title}
+                    solved={isSolvedHere}
+                    className="inline-flex h-8 flex-shrink-0 items-center gap-1.5 rounded-md px-2 text-sm text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                  />
+                ) : null}
               </div>
             </DialogHeader>
 

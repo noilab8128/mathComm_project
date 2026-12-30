@@ -20,6 +20,8 @@ import { STATS_CHANGED_EVENT } from "@/components/home/StatStrip";
 
 /** Address parts this list owns (the dashboard drops them when another page opens) */
 import { PROBLEM_SEARCH_EVENT } from "@/components/appNav";
+import { draftKey, readDraft, writeDraft } from "@/lib/savedWork";
+import { PENDING_ANSWER_DAYS, PENDING_ANSWER_KEY, type PendingAnswer } from "@/lib/shareLinks";
 export const PROBLEM_LIST_PARAMS = ["search", "kind", "topic", "level", "status", "order", "pg", "per"];
 
 type Kind = "all" | "challenge" | "step";
@@ -119,8 +121,9 @@ function stepText(r: Row) {
 }
 
 export default function Problems() {
-  const { status: authStatus } = useSession();
+  const { data: session, status: authStatus } = useSession();
   const signedIn = authStatus === "authenticated";
+  const userId = session?.user?.id;
   const { likedIds, toggleLike } = useLikes();
 
   const [filters, setFilters] = useState<Filters>(readAddress);
@@ -205,15 +208,41 @@ export default function Problems() {
     }
   };
 
-  // ?open=<problem id>: open that problem once (public ladder pages link here after sign-up, src/lib/publicLadders.ts)
+  // ?open=<problem id>: open that problem once (public ladder and problem pages link here after sign-up,
+  // src/lib/publicLadders.ts). Waits for the session, so an answer typed on the public problem page
+  // (src/components/share/AnswerGate.tsx) can be put into the answer box first, as this student's draft.
+  const pendingOpen = useRef<string | null>(null);
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
     const id = sp.get("open");
     if (!id) return;
     sp.delete("open");
+    sp.delete("via"); // share source, already counted at onboarding (src/lib/shareLinks.ts)
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${sp.size ? `?${sp}` : ""}`);
-    void openById(id); // once, on arrival
+    pendingOpen.current = id;
   }, []);
+  useEffect(() => {
+    if (authStatus === "loading") return;
+    const id = pendingOpen.current;
+    if (!id) return;
+    pendingOpen.current = null;
+    if (userId) {
+      try {
+        const raw = localStorage.getItem(PENDING_ANSWER_KEY);
+        const pending = raw ? (JSON.parse(raw) as PendingAnswer) : null;
+        const fresh = pending && Date.now() - pending.at < PENDING_ANSWER_DAYS * 24 * 60 * 60 * 1000;
+        if (pending?.problemId === id && fresh && pending.answer) {
+          const key = draftKey(userId, id);
+          const draft = readDraft(key);
+          writeDraft(key, { explanation: draft?.explanation ?? "", answer: pending.answer });
+        }
+        if (pending && (pending.problemId === id || !fresh)) localStorage.removeItem(PENDING_ANSWER_KEY);
+      } catch {
+        // storage blocked or an old entry: open the problem without it
+      }
+    }
+    void openById(id); // once, on arrival
+  }, [authStatus, userId]);
 
   const changePage = (page: number) => {
     setFilters((f) => ({ ...f, page }));

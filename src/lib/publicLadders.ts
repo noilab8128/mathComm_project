@@ -96,7 +96,7 @@ type ExtraRow = { root_problem_id: string; kind: string; sort_order: number; tit
 
 const PAGE = 1000;
 
-async function readAll<T>(read: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string; code?: string } | null }>): Promise<T[]> {
+export async function readAll<T>(read: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string; code?: string } | null }>): Promise<T[]> {
     const out: T[] = [];
     for (let from = 0; ; from += PAGE) {
         const { data, error } = await read(from, from + PAGE - 1);

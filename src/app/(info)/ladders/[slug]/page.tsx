@@ -9,6 +9,8 @@ import { DifficultyBadge } from "@/components/DifficultyRating";
 import JsonLd from "@/components/JsonLd";
 import StatementText from "@/components/ladders/StatementText";
 import LadderStartButtons from "@/components/ladders/LadderStartButtons";
+import ShareButton from "@/components/share/ShareButton";
+import { getPublicProblems } from "@/lib/publicProblems";
 import { SITE_NAME, SITE_URL, pageMetadata } from "@/lib/site";
 import { excerpt, getPublicCatalog, getPublicLadder, signupHref, solveHref, type PublicLadder, type PublicStep } from "@/lib/publicLadders";
 
@@ -32,11 +34,16 @@ export async function generateMetadata({ params }: Params) {
     const ladder = await getPublicLadder((await params).slug);
     if (!ladder) return { title: "Ladder not found", robots: { index: false } };
     const challenge = ladder.steps[ladder.steps.length - 1];
-    return pageMetadata({
+    const base = pageMetadata({
         title: titleOf(ladder),
         description: excerpt(challenge.statement, 155) || `A ${ladder.steps.length}-step ${ladder.field} ladder on ${SITE_NAME}.`,
         path: `/ladders/${ladder.slug}`,
     });
+    // Link previews show the Challenge's own picture (src/app/(info)/problems/[no]/card/[shape]/route.tsx)
+    const no = (await getPublicProblems()).find((p) => p.id === challenge.id)?.no;
+    if (!no) return base;
+    const image = { url: `/problems/${no}/card/wide`, width: 1200, height: 630, alt: `${ladder.name} on ${SITE_NAME}` };
+    return { ...base, openGraph: { ...base.openGraph, images: [image] }, twitter: { ...base.twitter, images: [image] } };
 }
 
 function ProblemCard({ step, heading }: { step: PublicStep; heading: string }) {
@@ -55,11 +62,12 @@ function ProblemCard({ step, heading }: { step: PublicStep; heading: string }) {
 
 export default async function LadderPage({ params }: Params) {
     const { slug } = await params;
-    const [ladder, catalog] = await Promise.all([getPublicLadder(slug), getPublicCatalog()]);
+    const [ladder, catalog, problems] = await Promise.all([getPublicLadder(slug), getPublicCatalog(), getPublicProblems()]);
     if (!ladder) notFound();
 
     const first = ladder.steps[0];
     const challenge = ladder.steps[ladder.steps.length - 1];
+    const challengeNo = problems.find((p) => p.id === challenge.id)?.no;
     const research = ladder.extras.filter((x) => x.kind === "research");
     const similar = ladder.extras.filter((x) => x.kind === "similar");
     const related = catalog.ladders
@@ -116,13 +124,17 @@ export default async function LadderPage({ params }: Params) {
                     )}
                 </nav>
 
-                <header className="mt-4">
-                    <div className="text-xs font-medium uppercase tracking-[0.08em] text-slate-500">Ladder · {ladder.field}</div>
-                    <h1 className="mt-2 font-serif text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">{ladder.name}</h1>
-                    <p className="tnum mt-2 text-sm text-slate-600">
-                        {ladder.steps.length} problems · Difficulty {ladder.minDifficulty} → {ladder.maxDifficulty}
-                        {ladder.topic ? ` · ${ladder.topic}` : ladder.area ? ` · ${ladder.area}` : ""}
-                    </p>
+                <header className="mt-4 flex flex-wrap items-start justify-between gap-4">
+                    <div className="min-w-0">
+                        <div className="text-xs font-medium uppercase tracking-[0.08em] text-slate-500">Ladder · {ladder.field}</div>
+                        <h1 className="mt-2 font-serif text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">{ladder.name}</h1>
+                        <p className="tnum mt-2 text-sm text-slate-600">
+                            {ladder.steps.length} problems · Difficulty {ladder.minDifficulty} → {ladder.maxDifficulty}
+                            {ladder.topic ? ` · ${ladder.topic}` : ladder.area ? ` · ${ladder.area}` : ""}
+                        </p>
+                    </div>
+                    {/* Shares the Challenge's page: the picture and the answer box are there */}
+                    {challengeNo && <ShareButton problemId={challenge.id} no={challengeNo} title={`${ladder.name} · Challenge`} label="Share the Challenge" />}
                 </header>
 
                 <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">

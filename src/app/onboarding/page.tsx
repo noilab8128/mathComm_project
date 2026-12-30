@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { Category } from "@/lib/categories";
 import { safeNext } from "@/lib/safeNext";
+import { trackShare, viaFromNext } from "@/lib/shareLinks";
 import AgeFields, { EMPTY_AGE_FIELDS, ageFieldsComplete, birthDateOf, type AgeFieldsValue } from "@/components/AgeFields";
 
 // --- Static Data ---
@@ -215,8 +216,12 @@ export default function OnboardingPage() {
             }
 
             await update(); // reloads is_onboarded (now true) from the database
-            // Came from a public ladder page: go on to that problem (src/lib/safeNext.ts)
-            router.push(safeNext(new URLSearchParams(window.location.search).get("next")) ?? "/dashboard");
+            // Came from a public ladder or problem page: go on to that problem (src/lib/safeNext.ts)
+            const next = safeNext(new URLSearchParams(window.location.search).get("next"));
+            // Came through a shared link (…&via=share-<channel> in the return address): count the sign-up
+            const via = viaFromNext(next);
+            if (via) trackShare({ kind: "signup", channel: via, problemId: new URLSearchParams(next!.split("?")[1] ?? "").get("open") ?? undefined });
+            router.push(next ?? "/dashboard");
             router.refresh();
         } catch (error) {
             console.error("Failed to complete onboarding:", error);

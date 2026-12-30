@@ -56,7 +56,7 @@ export default function CookiePolicyPage() {
             <div>
               <h2 className="font-serif text-2xl font-bold text-slate-800 mb-4">3. Local storage</h2>
               <p>
-                Your browser&apos;s local storage keeps a few things on your own device: drafts of solutions you have not submitted yet, and display choices such as which fields your statistics page shows. This stays in your browser; you can delete it by clearing your browser&apos;s site data.
+                Your browser&apos;s local storage keeps a few things on your own device: drafts of solutions you have not submitted yet, an answer you typed on a public problem page before signing in (so it can be filled in for you, kept up to 7 days), and display choices such as which fields your statistics page shows. This stays in your browser; you can delete it by clearing your browser&apos;s site data.
               </p>
             </div>
 

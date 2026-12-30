@@ -31,6 +31,11 @@ const NOINDEX_PATHS = [
 const PREVIEW_DEPLOY = !!process.env.CONTEXT && process.env.CONTEXT !== 'production';
 
 const nextConfig: NextConfig = {
+  // The problem share pictures read their fonts from assets/fonts at run time (src/lib/shareCard.tsx), so the files
+  // must ship with the server function that redraws them.
+  outputFileTracingIncludes: {
+    '/problems/\\[no\\]/card/\\[shape\\]': ['./assets/fonts/**/*'],
+  },
   typescript: {
     // Warning: This allows production builds to successfully complete even if
     // your project has type errors.

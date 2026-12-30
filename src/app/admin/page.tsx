@@ -26,6 +26,8 @@ interface Overview {
     jobs: Job[];
     /** Open Community reports (null until supabase/sql/community_round2.sql is run) */
     communityReports: number | null;
+    /** Sharing in the last 30 days (null until supabase/sql/share_events.sql is run) */
+    sharing: { shares: number; visits: number; signups: number; topChannel: string | null; top: { title: string; no: number | null; shares: number; visits: number }[] } | null;
 }
 
 const fmt = (n: number | null | undefined) => (n === null || n === undefined ? "—" : n.toLocaleString());
@@ -77,6 +79,7 @@ export default function AdminOverviewPage() {
                     <TodoCard data={data} />
                     <PipelineCard data={data} />
                     <StudentsCard data={data} />
+                    <SharingCard sharing={data.sharing} />
                     <JobsCard jobs={data.jobs} />
                 </>
             )}
@@ -316,6 +319,64 @@ function StudentsCard({ data }: { data: Overview }) {
                         );
                     })}
                 </ul>
+            </CardContent>
+        </Card>
+    );
+}
+
+/* ---------- Sharing ---------- */
+
+const CHANNEL_NAMES: Record<string, string> = { x: "X", facebook: "Facebook", reddit: "Reddit", whatsapp: "WhatsApp", native: "Phone share", copy: "Copied link", download: "Saved image", other: "Other" };
+
+function SharingCard({ sharing }: { sharing: Overview["sharing"] }) {
+    if (!sharing) {
+        return (
+            <Card className="gap-0 py-0 shadow-sm border-slate-200">
+                <CardHeader className="px-5 py-3 gap-0">
+                    <CardTitle className="text-base">Sharing</CardTitle>
+                    <CardDescription className="text-xs">Not counted yet: run supabase/sql/share_events.sql.</CardDescription>
+                </CardHeader>
+            </Card>
+        );
+    }
+    const rate = sharing.visits > 0 ? `${Math.round((sharing.signups / sharing.visits) * 100)}%` : "—";
+    const cells = [
+        { label: "Shares", value: fmt(sharing.shares), note: "Share button used" },
+        { label: "Visits from shares", value: fmt(sharing.visits), note: sharing.topChannel ? `most from ${CHANNEL_NAMES[sharing.topChannel] ?? sharing.topChannel}` : "shared links opened" },
+        { label: "Sign-ups from shares", value: fmt(sharing.signups), note: "finished onboarding" },
+        { label: "Visit → sign-up", value: rate, note: "of visits from shares" },
+    ];
+    return (
+        <Card className="gap-0 py-0 shadow-sm border-slate-200">
+            <CardHeader className="px-5 py-3 border-b border-slate-100 gap-0">
+                <CardTitle className="text-base">Sharing</CardTitle>
+                <CardDescription className="text-xs">Last 30 days. Shared links open the public problem page (/problems/&lt;number&gt;).</CardDescription>
+            </CardHeader>
+            <CardContent className="p-3 bg-slate-50/50 rounded-b-xl space-y-3">
+                <ul className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                    {cells.map((c) => (
+                        <li key={c.label} className="rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+                            <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{c.label}</div>
+                            <div className="text-xl font-bold tracking-tight text-slate-900 tabular-nums">{c.value}</div>
+                            <div className="text-[11px] text-slate-500 truncate">{c.note}</div>
+                        </li>
+                    ))}
+                </ul>
+                {sharing.top.length > 0 && (
+                    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+                        <div className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Most shared problems</div>
+                        <ol className="mt-1 space-y-1 text-sm">
+                            {sharing.top.map((t, i) => (
+                                <li key={`${t.no}-${i}`} className="flex items-center justify-between gap-3">
+                                    {t.no ? (
+                                        <a href={`/problems/${t.no}`} target="_blank" rel="noopener noreferrer" className="truncate text-slate-800 hover:underline">{t.title}</a>
+                                    ) : <span className="truncate text-slate-800">{t.title}</span>}
+                                    <span className="shrink-0 text-xs text-slate-500 tabular-nums">{fmt(t.shares)} shares · {fmt(t.visits)} visits</span>
+                                </li>
+                            ))}
+                        </ol>
+                    </div>
+                )}
             </CardContent>
         </Card>
     );

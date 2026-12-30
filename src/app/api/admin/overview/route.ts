@@ -74,6 +74,37 @@ export async function GET() {
     }
 }
 
+/** Sharing in the last 30 days (supabase/sql/share_events.sql); null until that table exists */
+async function sharingInfo(since: string) {
+    const { data, error } = await supabaseAdmin.from('share_events').select('kind, channel, problem_id').gte('created_at', since).limit(20000);
+    if (error) return null;
+    const rows = (data || []) as { kind: string; channel: string; problem_id: string | null }[];
+    const n = (kind: string) => rows.filter((r) => r.kind === kind).length;
+    const visitsBy = new Map<string, number>();
+    const perProblem = new Map<string, { shares: number; visits: number }>();
+    for (const r of rows) {
+        if (r.kind === 'visit') visitsBy.set(r.channel, (visitsBy.get(r.channel) ?? 0) + 1);
+        if (!r.problem_id || r.kind === 'signup') continue;
+        const p = perProblem.get(r.problem_id) ?? { shares: 0, visits: 0 };
+        if (r.kind === 'share') p.shares += 1; else p.visits += 1;
+        perProblem.set(r.problem_id, p);
+    }
+    const topIds = [...perProblem.entries()].sort((a, b) => b[1].visits + b[1].shares - (a[1].visits + a[1].shares)).slice(0, 3);
+    const names = topIds.length
+        ? ((await supabaseAdmin.from('problems').select('id, title, problem_no').in('id', topIds.map(([id]) => id))).data || []) as { id: string; title: string; problem_no: number | null }[]
+        : [];
+    return {
+        shares: n('share'),
+        visits: n('visit'),
+        signups: n('signup'),
+        topChannel: [...visitsBy.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
+        top: topIds.map(([id, c]) => {
+            const p = names.find((x) => x.id === id);
+            return { title: p?.title ?? 'Problem', no: p?.problem_no ?? null, ...c };
+        }),
+    };
+}
+
 async function load() {
     const since = new Date(Date.now() - WEEK_MS).toISOString();
     const sinceDay = since.slice(0, 10); // user_stats.last_activity_date is a date
@@ -111,6 +142,7 @@ async function load() {
         // Open Community reports; null when the table is not there yet (supabase/sql/community_round2.sql)
         supabaseAdmin.from('community_reports').select('id', { count: 'exact', head: true }).eq('status', 'open'),
     ]);
+    const sharing = await sharingInfo(monthAgo);
     if (waitingRes.error) throw waitingRes.error;
     const [active7, new30, starts7, submissions7, correct7] = await studentsPromise;
     const visible = visibleSet ? visibleSet.size : null;
@@ -120,6 +152,7 @@ async function load() {
 
     return {
         communityReports,
+        sharing,
         users,
         notices,
         problems: { total: problems, visible, hidden: visible === null ? null : problems - visible, notChecked: Math.max(0, problems - statusRows) },
