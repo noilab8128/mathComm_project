@@ -163,11 +163,12 @@ const TeamPage = () => {
                         <p className="text-slate-600 mb-6 max-w-2xl mx-auto">
                             We&apos;re always looking for passionate individuals who share our vision of making mathematics education accessible to everyone.
                         </p>
+                        {/* Careers is hidden until there are openings (2026-12-30), so this points to Contact */}
                         <a
-                            href="/careers"
+                            href="/contact"
                             className="inline-block rounded-md bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-slate-800"
                         >
-                            View Open Positions
+                            Get in touch
                         </a>
                     </div>
                 </div>

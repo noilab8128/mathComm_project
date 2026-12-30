@@ -24,7 +24,6 @@ const FULL_GROUPS = [
         links: [
             { href: "/about", label: "About Math Quest" },
             { href: "/partners", label: "Partners" },
-            { href: "/careers", label: "Careers" },
         ],
     },
     {

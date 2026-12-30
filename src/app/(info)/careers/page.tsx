@@ -2,6 +2,11 @@ import React from 'react';
 import { pageMetadata } from '@/lib/site';
 import Link from 'next/link';
 import { Briefcase } from 'lucide-react';
+import { notFound } from 'next/navigation';
+
+// Hidden until there are real openings (2026-12-30): the address answers 404 and no page links here.
+// Set to true to bring the page back, and add "/careers" again to INDEXED_PATHS (src/lib/site.ts) and the footer.
+const CAREERS_OPEN = false;
 
 export const metadata = pageMetadata({
   title: 'Careers',
@@ -10,6 +15,7 @@ export const metadata = pageMetadata({
 });
 
 export default function CareersPage() {
+  if (!CAREERS_OPEN) notFound();
   return (
     <div className="bg-slate-50 flex flex-col">
       {/* Header Section */}

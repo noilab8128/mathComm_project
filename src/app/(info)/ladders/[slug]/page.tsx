@@ -4,17 +4,24 @@
 import React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getServerSession } from "next-auth";
-import { ArrowRight, ExternalLink, Lock } from "lucide-react";
-import { authOptions } from "@/lib/auth";
-import { Button } from "@/components/ui/button";
+import { ExternalLink, Lock } from "lucide-react";
 import { DifficultyBadge } from "@/components/DifficultyRating";
 import JsonLd from "@/components/JsonLd";
 import StatementText from "@/components/ladders/StatementText";
+import LadderStartButtons from "@/components/ladders/LadderStartButtons";
 import { SITE_NAME, SITE_URL, pageMetadata } from "@/lib/site";
 import { excerpt, getPublicCatalog, getPublicLadder, signupHref, solveHref, type PublicLadder, type PublicStep } from "@/lib/publicLadders";
 
 type Params = { params: Promise<{ slug: string }> };
+
+// Every public ladder is built ahead (at deploy time) and refreshed at most once an hour, like the catalog cache in
+// src/lib/publicLadders.ts. A ladder made public later is built on its first visit and then cached the same way.
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+    const { ladders } = await getPublicCatalog();
+    return ladders.map((l) => ({ slug: l.slug }));
+}
 
 function titleOf(l: PublicLadder) {
     const before = l.steps.length - 1;
@@ -48,10 +55,9 @@ function ProblemCard({ step, heading }: { step: PublicStep; heading: string }) {
 
 export default async function LadderPage({ params }: Params) {
     const { slug } = await params;
-    const [ladder, catalog, session] = await Promise.all([getPublicLadder(slug), getPublicCatalog(), getServerSession(authOptions)]);
+    const [ladder, catalog] = await Promise.all([getPublicLadder(slug), getPublicCatalog()]);
     if (!ladder) notFound();
 
-    const signedIn = !!session?.user;
     const first = ladder.steps[0];
     const challenge = ladder.steps[ladder.steps.length - 1];
     const research = ladder.extras.filter((x) => x.kind === "research");
@@ -132,18 +138,12 @@ export default async function LadderPage({ params }: Params) {
                                     {ladder.steps.length - 1} steps lead up to the Challenge. Every answer is checked by computer, with hints when you are stuck.
                                 </p>
                             </div>
-                            <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
-                                <Link href={signedIn ? solveHref(first.id) : signupHref(first.id)}>
-                                    <Button className="h-10 gap-2 px-5">
-                                        {signedIn ? `Open ${first.label}` : "Start this ladder, free"} <ArrowRight className="h-4 w-4" />
-                                    </Button>
-                                </Link>
-                                {!signedIn && (
-                                    <Link href={signupHref(first.id, "signin")} className="text-xs text-slate-500 underline-offset-4 hover:text-slate-900 hover:underline">
-                                        Have an account? Sign in
-                                    </Link>
-                                )}
-                            </div>
+                            <LadderStartButtons
+                                firstLabel={first.label}
+                                solveHref={solveHref(first.id)}
+                                signupHref={signupHref(first.id)}
+                                signinHref={signupHref(first.id, "signin")}
+                            />
                         </section>
 
                         {(research.length > 0 || similar.length > 0) && (

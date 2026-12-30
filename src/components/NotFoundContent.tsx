@@ -1,9 +1,14 @@
+"use client";
+
 // Body of the 404 page, shared by src/app/not-found.tsx (with its own header and footer) and
 // src/app/(info)/not-found.tsx (inside the info pages' frame, which already has them).
+// The links depend on the session, read in the browser so the 404 page stays static (2026-12-30).
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 
-export default function NotFoundContent({ signedIn }: { signedIn: boolean }) {
+export default function NotFoundContent() {
+    const signedIn = useSession().status === "authenticated";
     const links = signedIn
         ? { primary: { href: "/dashboard", label: "Go to Home" }, secondary: { href: "/dashboard?page=problems", label: "Browse problems" } }
         : { primary: { href: "/", label: "Go to the home page" }, secondary: { href: "/ladders", label: "Browse ladders" } };

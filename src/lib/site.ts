@@ -28,7 +28,8 @@ export const SITE_DESCRIPTION =
  */
 export const IS_INDEXABLE_DEPLOY = !process.env.CONTEXT || process.env.CONTEXT === "production";
 
-/** Public pages that search engines should index (also the sitemap). /team is left out until it has real content. */
+/** Public pages that search engines should index (also the sitemap). /team is left out until it has real content,
+ * /careers until there are openings (2026-12-30). */
 export const INDEXED_PATHS = [
     "/",
     "/ladders",
@@ -39,7 +40,6 @@ export const INDEXED_PATHS = [
     "/roadmap",
     "/social-impact",
     "/partners",
-    "/careers",
     "/community-guidelines",
     "/terms",
     "/privacy",

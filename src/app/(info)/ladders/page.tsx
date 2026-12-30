@@ -34,6 +34,9 @@ function LadderRow({ l }: { l: PublicLadder }) {
     );
 }
 
+// Kept for an hour, like the catalog it shows (src/lib/publicLadders.ts)
+export const revalidate = 3600;
+
 export default async function LaddersPage() {
     const { ladders, fields, problemCount } = await getPublicCatalog();
     // Fields in the order of the field list; anything without a field goes last
