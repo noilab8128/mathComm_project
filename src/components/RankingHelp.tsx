@@ -5,7 +5,7 @@
 import React from "react";
 import { HelpCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { COMMUNITY_TRUST_XP, TIERS, WEEKLY_XP_GOAL, calculateRewards } from "@/lib/progression";
+import { COMMUNITY_TRUST_XP, RP_WRONG_FLOOR_PCT, RP_WRONG_FREE, RP_WRONG_STEP_PCT, TIERS, WEEKLY_XP_GOAL, calculateRewards } from "@/lib/progression";
 
 const EXAMPLE_LEVELS = [2, 4, 6, 8];
 const LEVEL_ROWS = [2, 3, 5, 10, 20];
@@ -79,7 +79,12 @@ export function RankingHelp({ variant = "link", className = "" }: { variant?: "l
             </table>
             <p className="text-xs text-slate-500">
               The problem level is the number shown next to each problem (for example, the numbers beside the steps of a
-              ladder). The first three people to solve a problem get 50% more Rating.
+              ladder). The first three students to solve a problem get 50% more Rating.
+            </p>
+            <p className="text-xs text-slate-500">
+              Guessing costs Rating: up to {RP_WRONG_FREE} wrong answers to a problem are free, then each further wrong
+              answer takes {RP_WRONG_STEP_PCT}% off the Rating you get when you solve it (never below{" "}
+              {RP_WRONG_FLOOR_PCT}%). XP is not reduced.
             </p>
           </Section>
 

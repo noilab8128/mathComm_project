@@ -4,7 +4,7 @@
 // 2026-12-23: saved in one database step when supabase/sql/record_submission_atomic.sql has been run (see below).
 
 import { createClient } from "@supabase/supabase-js";
-import { calculateRewards, calculateLevel, calculateTier, koreanDay, nextStreak, TIERS } from "@/lib/progression";
+import { calculateRewards, calculateLevel, calculateTier, koreanDay, nextStreak, rpAfterWrongAnswers, TIERS } from "@/lib/progression";
 
 // Admin client to bypass RLS for logging submissions
 const adminSupabase = createClient(
@@ -117,14 +117,14 @@ async function recordSubmissionLegacy({
       categoryLevel1 = problemData.category_level1;
 
       if (isCorrect) {
-        // Check first conqueror
-        const { count } = await adminSupabase
-          .from("user_submissions")
-          .select("id", { count: "exact", head: true })
-          .eq("problem_id", problemId)
-          .eq("is_correct", true);
-
-        isFirstConqueror = (count || 0) < 3;
+        // First-solver bonus: fewer than 3 different students have solved it; staff answers do not count (2026-12-30)
+        const [{ data: solvers }, { data: staff }] = await Promise.all([
+          adminSupabase.from("user_submissions").select("user_id").eq("problem_id", problemId).eq("is_correct", true).limit(1000),
+          adminSupabase.from("user_roles").select("user_id").in("role", ["admin", "reviewer"]),
+        ]);
+        const staffIds = new Set(((staff || []) as { user_id: string }[]).map((r) => r.user_id));
+        const students = new Set(((solvers || []) as { user_id: string }[]).map((r) => r.user_id).filter((id) => !staffIds.has(id)));
+        isFirstConqueror = students.size < 3;
       }
     }
 
@@ -141,10 +141,19 @@ async function recordSubmissionLegacy({
 
   // 2. Calculate XP/RP
   const skipStats = alreadySolved && !rewardRepeatSolves;
-  const { xpEarned, rpEarned } =
+  const base =
     skipStats || (!isCorrect && !rewardWrongAnswers)
       ? { xpEarned: 0, rpEarned: 0 }
       : calculateRewards(difficulty, isCorrect, isFirstConqueror);
+  // Guessing guard: fewer RP after many wrong answers to this problem (2026-12-30)
+  let wrongBefore = 0;
+  if (isCorrect && base.rpEarned > 0 && problemId) {
+    const { count } = await adminSupabase.from("user_submissions").select("id", { count: "exact", head: true })
+      .eq("problem_id", problemId).eq("user_id", userId).eq("is_correct", false);
+    wrongBefore = count || 0;
+  }
+  const xpEarned = base.xpEarned;
+  const rpEarned = rpAfterWrongAnswers(base.rpEarned, wrongBefore);
 
   // 3. Save Submission
   const { error: dbError } = await adminSupabase.from("user_submissions").insert({

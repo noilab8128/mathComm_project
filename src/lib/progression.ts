@@ -122,3 +122,19 @@ export function koreanWeekStart(now: number = Date.now()): string {
   const mondayKst = Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate() - daysSinceMonday);
   return new Date(mondayKst - 9 * 60 * 60 * 1000).toISOString();
 }
+
+/**
+ * Guessing guard (2026-12-30): RP for a first correct answer shrinks after repeated wrong answers to that problem.
+ * Up to WRONG_FREE wrong answers cost nothing; each one after that takes 20% off, down to 40%. XP is not reduced.
+ * The database function does the same (supabase/sql/points_policy_2026_12_30.sql); keep both in step.
+ */
+export const RP_WRONG_FREE = 2;
+export const RP_WRONG_STEP_PCT = 20;
+export const RP_WRONG_FLOOR_PCT = 40;
+/** Whole percentages, so the app and the database round the same way */
+export function rpPercentAfterWrong(wrongBefore: number): number {
+  return Math.max(RP_WRONG_FLOOR_PCT, 100 - RP_WRONG_STEP_PCT * Math.max(0, wrongBefore - RP_WRONG_FREE));
+}
+export function rpAfterWrongAnswers(rp: number, wrongBefore: number): number {
+  return Math.floor((rp * rpPercentAfterWrong(wrongBefore)) / 100);
+}
