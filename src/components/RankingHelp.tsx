@@ -5,7 +5,7 @@
 import React from "react";
 import { HelpCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { TIERS, calculateRewards } from "@/lib/progression";
+import { COMMUNITY_TRUST_XP, TIERS, WEEKLY_XP_GOAL, calculateRewards } from "@/lib/progression";
 
 const EXAMPLE_LEVELS = [2, 4, 6, 8];
 const LEVEL_ROWS = [2, 3, 5, 10, 20];
@@ -107,11 +107,18 @@ export function RankingHelp({ variant = "link", className = "" }: { variant?: "l
             </p>
           </Section>
 
-          <Section title="Streak and Top Solvers">
+          <Section title="Leaderboard, weekly goal and streak">
             <p>
+              The <strong>Leaderboard</strong> in Community ranks students by Rating (RP), this week (from Monday
+              00:00 Korean time) or all time, overall or in one field. Your Level is shown next to your name.
+            </p>
+            <p className="mt-2">
+              XP is for your own progress: your Level, and Home&apos;s weekly goal of {WEEKLY_XP_GOAL} XP. With{" "}
+              {COMMUNITY_TRUST_XP} XP you can also add photos and web addresses in Community. XP and RP are never spent.
+            </p>
+            <p className="mt-2">
               Your <strong>streak</strong> is the number of days in a row on which you answered at least one problem
-              (days in Korean time). It does not give points. The <strong>Top Solvers</strong> list ranks students by
-              XP.
+              (days in Korean time). It does not give points.
             </p>
           </Section>
         </div>

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "crypto";
-import { db, limits, fail, serverError, currentUser } from "@/lib/communityServer";
+import { db, limits, fail, serverError, currentUser, mediaBlock } from "@/lib/communityServer";
 import { IMAGE_BUCKET, LIMITS, imageUrl } from "@/lib/communityShared";
 
 // POST   /api/community/upload  form-data "file"  -> { path, url }   one photo for a post being written
@@ -21,6 +21,8 @@ export async function POST(request: Request) {
         const me = await currentUser();
         if (!me) return fail(401, "Please sign in.");
         if (!limits.upload.check(me.userId).success) return fail(429, "Too many photos at once. Please wait a few minutes.");
+        const blocked = await mediaBlock(me.userId, "photos");
+        if (blocked) return fail(403, blocked);
         const form = await request.formData().catch(() => null);
         const file = form?.get("file");
         if (!(file instanceof Blob)) return fail(400, "Choose a photo.");

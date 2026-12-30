@@ -7,6 +7,7 @@ import { isAdminRole } from "@/lib/roles";
 import { rateLimit } from "@/lib/rate-limit";
 import { visibleIds } from "@/lib/visibility";
 import { FIELD_TAGS, IMAGE_BUCKET, LIMITS, isPostType, type LinkedProblem, type NotificationItem } from "@/lib/communityShared";
+import { COMMUNITY_TRUST_XP } from "@/lib/progression";
 
 export const db = supabaseAdmin;
 
@@ -39,6 +40,23 @@ export async function currentUser(): Promise<{ userId: string; isAdmin: boolean 
     const userId = session?.user?.id;
     if (!userId) return null;
     return { userId, isAdmin: isAdminRole(session?.user?.role) };
+}
+
+/**
+ * Photos and web addresses need COMMUNITY_TRUST_XP (about two solved problems) so a fresh account cannot post
+ * advertising (2026-12-30). Admins and reviewers are exempt. Returns null when allowed, else the message to show.
+ */
+export async function mediaBlock(userId: string, what: "photos" | "links"): Promise<string | null> {
+    const [{ data: role }, { data: stats }] = await Promise.all([
+        db.from("user_roles").select("role").eq("user_id", userId).maybeSingle(),
+        db.from("user_stats").select("total_xp").eq("user_id", userId).maybeSingle(),
+    ]);
+    const r = (role as { role?: string } | null)?.role;
+    if (r === "admin" || r === "reviewer") return null;
+    const xp = Number((stats as { total_xp?: number } | null)?.total_xp || 0);
+    if (xp >= COMMUNITY_TRUST_XP) return null;
+    const thing = what === "photos" ? "Photos" : "Web addresses";
+    return `${thing} open up once you have ${COMMUNITY_TRUST_XP} XP (about two solved problems). You have ${xp} XP.`;
 }
 
 /** The role in the database right now (for deleting other people's writing) */

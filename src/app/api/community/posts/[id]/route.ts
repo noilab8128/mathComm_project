@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { db, fail, serverError, currentUser, isAdminNow, authors, solvedAmong, problemsById, readPostBody, deletePost } from "@/lib/communityServer";
+import { db, fail, serverError, currentUser, isAdminNow, authors, solvedAmong, problemsById, readPostBody, deletePost, mediaBlock } from "@/lib/communityServer";
+import { hasWebAddress } from "@/lib/communityShared";
 import { IMAGE_BUCKET, imageUrl, isPostType, isQuestionType, type PostDetail } from "@/lib/communityShared";
 
 // GET    /api/community/posts/:id   one post (a view counts once per person per day)
@@ -87,6 +88,10 @@ export async function PATCH(request: Request, { params }: Params) {
 
         const parsed = await readPostBody(await request.json().catch(() => null), me.userId, post.problem_id);
         if ("error" in parsed) return fail(400, parsed.error as string);
+        if (hasWebAddress(`${parsed.row.title}\n${parsed.row.content}`)) {
+            const blocked = await mediaBlock(me.userId, "links");
+            if (blocked) return fail(403, blocked);
+        }
 
         const { error } = await db.from("community_posts").update({ ...parsed.row, edited_at: new Date().toISOString() }).eq("id", id);
         if (error) throw error;

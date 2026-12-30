@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { db, limits, fail, serverError, currentUser, authors, textField, notify } from "@/lib/communityServer";
-import { LIMITS, type CommentItem } from "@/lib/communityShared";
+import { db, limits, fail, serverError, currentUser, authors, textField, notify, mediaBlock } from "@/lib/communityServer";
+import { LIMITS, type CommentItem, hasWebAddress } from "@/lib/communityShared";
 
 // GET  /api/community/posts/:id/comments  -> { comments }  (oldest first; replies carry parentId)
 // POST /api/community/posts/:id/comments  { content, parentId? }
@@ -74,6 +74,10 @@ export async function POST(request: Request, { params }: Params) {
         const body = await request.json().catch(() => null);
         const content = textField(body?.content, LIMITS.comment);
         if (!content) return fail(400, `Write a comment (up to ${LIMITS.comment} characters).`);
+        if (hasWebAddress(content)) {
+            const blocked = await mediaBlock(me.userId, "links");
+            if (blocked) return fail(403, blocked);
+        }
 
         const { data: post } = await db.from("community_posts").select("id, author_id, deleted_at, hidden_at").eq("id", id).maybeSingle();
         if (!post) return fail(404, "This post does not exist.");

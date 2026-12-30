@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { db, limits, fail, serverError, currentUser, authors, solvedAmong, problemsById, readPostBody } from "@/lib/communityServer";
-import { FIELD_TAGS, LIMITS, QUESTION_TYPES, isPostType, type PostSummary } from "@/lib/communityShared";
+import { db, limits, fail, serverError, currentUser, authors, solvedAmong, problemsById, readPostBody, mediaBlock } from "@/lib/communityServer";
+import { FIELD_TAGS, LIMITS, QUESTION_TYPES, hasWebAddress, isPostType, type PostSummary } from "@/lib/communityShared";
 
 // GET  /api/community/posts?type=&q=&tag=&sort=latest|popular|unanswered|unsolved&page=&pageSize=
 //      Hidden posts (moderator or reports) are left out, except for admins.
@@ -85,6 +85,10 @@ export async function POST(request: Request) {
         if (!limits.post.check(me.userId).success) return fail(429, "You are posting too fast. Please wait a few minutes.");
         const parsed = await readPostBody(await request.json().catch(() => null), me.userId);
         if ("error" in parsed) return fail(400, parsed.error as string);
+        if (hasWebAddress(`${parsed.row.title}\n${parsed.row.content}`)) {
+            const blocked = await mediaBlock(me.userId, "links");
+            if (blocked) return fail(403, blocked);
+        }
 
         const { data, error } = await db
             .from("community_posts")

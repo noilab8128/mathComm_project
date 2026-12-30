@@ -1,11 +1,10 @@
 "use client";
-// Community (2026-12-19): posts by type; Leaderboard stays as a tab and is built later.
+// Community (2026-12-19): posts by type; Leaderboard tab by Rating points (2026-12-30).
 
 import React from "react";
-import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Trophy } from "lucide-react";
 import Discussions from "./Discussions";
+import RpLeaderboard from "./community/RpLeaderboard";
 
 export type CommunityTab = "all" | "problem" | "external" | "concept" | "discussion" | "leaderboard";
 export const COMMUNITY_TABS: CommunityTab[] = ["all", "problem", "external", "concept", "discussion", "leaderboard"];
@@ -35,10 +34,7 @@ export default function Community({ activeTab = "all", onTabChange }: CommunityP
         {/* One row; on narrow screens it scrolls sideways instead of wrapping into uneven rows (M2) */}
         <TabsList className="max-w-full justify-start overflow-x-auto">
           {TABS.map((t) => <TabsTrigger key={t.key} value={t.key} className="flex-none px-3">{t.label}</TabsTrigger>)}
-          <TabsTrigger value="leaderboard" className="flex-none px-3">
-            Leaderboard
-            <span className="rounded bg-slate-200 px-1 py-px text-[11px] font-medium text-slate-600">Soon</span>
-          </TabsTrigger>
+          <TabsTrigger value="leaderboard" className="flex-none px-3">Leaderboard</TabsTrigger>
         </TabsList>
         {TABS.map((t) => (
           <TabsContent key={t.key} value={t.key} className="mt-3">
@@ -46,13 +42,7 @@ export default function Community({ activeTab = "all", onTabChange }: CommunityP
           </TabsContent>
         ))}
         <TabsContent value="leaderboard" className="mt-3">
-          <Card>
-            <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
-              <Trophy className="h-8 w-8 text-slate-300" />
-              <p className="font-medium text-slate-900">Leaderboard is coming soon</p>
-              <p className="text-sm text-slate-500">Weekly rankings will appear here.</p>
-            </CardContent>
-          </Card>
+          {activeTab === "leaderboard" && <RpLeaderboard />}
         </TabsContent>
       </Tabs>
     </div>

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { db, fail, serverError, currentUser, isAdminNow, textField, deleteComment } from "@/lib/communityServer";
-import { LIMITS } from "@/lib/communityShared";
+import { db, fail, serverError, currentUser, isAdminNow, textField, deleteComment, mediaBlock } from "@/lib/communityServer";
+import { LIMITS, hasWebAddress } from "@/lib/communityShared";
 
 // PATCH  /api/community/comments/:id  { content }  edit (author)
 // DELETE /api/community/comments/:id              delete (author or admin); kept as "deleted" while it has replies
@@ -14,6 +14,10 @@ export async function PATCH(request: Request, { params }: Params) {
         const { id } = await params;
         const content = textField((await request.json().catch(() => null))?.content, LIMITS.comment);
         if (!content) return fail(400, `Write a comment (up to ${LIMITS.comment} characters).`);
+        if (hasWebAddress(content)) {
+            const blocked = await mediaBlock(me.userId, "links");
+            if (blocked) return fail(403, blocked);
+        }
         const { data: c } = await db.from("community_comments").select("author_id, deleted_at").eq("id", id).maybeSingle();
         if (!c || c.deleted_at) return fail(404, "This comment does not exist.");
         if (c.author_id !== me.userId) return fail(403, "You can edit only your own comments.");

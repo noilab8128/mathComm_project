@@ -674,6 +674,8 @@ function ProblemDialogBody({ problem: initialProblem }: { problem: ProblemDispla
                 <DialogTitle className="text-xl font-semibold leading-snug tracking-tight text-slate-900">
                   {currentProblem.title}
                 </DialogTitle>
+                {/* Like and Share sit together on the right (2026-12-30) */}
+                <div className="flex flex-shrink-0 items-center gap-1">
                 <Button
                   variant="ghost"
                   size="sm"
@@ -693,9 +695,10 @@ function ProblemDialogBody({ problem: initialProblem }: { problem: ProblemDispla
                     no={currentProblem.problem_no}
                     title={currentProblem.title}
                     solved={isSolvedHere}
-                    className="inline-flex h-8 flex-shrink-0 items-center gap-1.5 rounded-md px-2 text-sm text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                    className="inline-flex h-8 flex-shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
                   />
                 ) : null}
+                </div>
               </div>
             </DialogHeader>
 

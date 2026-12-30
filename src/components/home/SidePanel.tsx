@@ -70,7 +70,8 @@ export function useChecklistDismissed() {
 // so here it is only part of the sentence (days in a row with an answer, Korean date).
 // ---------------------------------------------------------------------------
 export function TodayCard({ today }: { today: TodayInfo }) {
-  const { solvedToday, goal, currentStreak, longestStreak, activeToday } = today;
+  const { solvedToday, goal, currentStreak, longestStreak, activeToday, weekXp = 0, weekGoal = 150 } = today;
+  const weekDone = weekXp >= weekGoal;
   const done = solvedToday >= goal;
   const message = done
     ? `Today's goal is done. ${currentStreak > 1 ? `${currentStreak} days in a row.` : "Come back tomorrow to keep it going."}`
@@ -97,6 +98,17 @@ export function TodayCard({ today }: { today: TodayInfo }) {
         )}
         <span>{message}{best}</span>
       </p>
+      {/* Weekly XP goal (2026-12-30): your own pace, not a ranking; resets Monday 00:00 Korea time */}
+      <div className="mt-4 border-t border-slate-100 pt-3">
+        <div className="flex items-baseline justify-between">
+          <span className="text-xs font-medium text-slate-700">This week</span>
+          <span className="tnum text-xs text-slate-500">{weekXp.toLocaleString()}/{weekGoal} XP</span>
+        </div>
+        <div className="mt-2 h-1.5 bg-slate-100" role="progressbar" aria-valuemin={0} aria-valuemax={weekGoal} aria-valuenow={Math.min(weekXp, weekGoal)} aria-label="This week's XP goal">
+          <div className={`h-1.5 ${weekDone ? "bg-emerald-600" : "bg-slate-900"}`} style={{ width: `${Math.min(100, (weekXp / weekGoal) * 100)}%` }} />
+        </div>
+        <p className="mt-1.5 text-[11px] text-slate-500">{weekDone ? "Weekly goal reached. Anything more is a bonus." : "About four Medium problems a week. Starts again on Monday."}</p>
+      </div>
     </section>
   );
 }

@@ -12,7 +12,7 @@
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { publicClient } from "@/lib/visibility";
 import { loadCatalog, type CatalogRow } from "@/lib/problemCatalog";
-import { calculateTier, koreanDay, liveStreak } from "@/lib/progression";
+import { WEEKLY_XP_GOAL, calculateTier, koreanDay, koreanWeekStart, liveStreak } from "@/lib/progression";
 import { authors } from "@/lib/communityServer";
 import type {
     CommunityNote, CommunityPostLink, ContinueItem, FeedLadder, FeedPick, FieldInfo, HomeFeed, MyLadder, QueueEntry, RetryItem,
@@ -39,7 +39,7 @@ function data<T>(res: { data: unknown; error: { message: string } | null }, what
 }
 
 export async function buildHomeFeed(userId: string, email: string | null | undefined): Promise<HomeFeed> {
-    const [catalog, subsRes, startsRes, statsRes, catStatsRes, fieldsRes, queueRes, accountRes, unreadRes, notesRes] = await Promise.all([
+    const [catalog, subsRes, startsRes, statsRes, catStatsRes, fieldsRes, queueRes, accountRes, unreadRes, notesRes, weekXpRes] = await Promise.all([
         loadCatalog(),
         supabaseAdmin.from("user_submissions").select("problem_id, is_correct, created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(5000),
         supabaseAdmin.from("user_starts").select("problem_id, created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(5000),
@@ -52,7 +52,10 @@ export async function buildHomeFeed(userId: string, email: string | null | undef
             : Promise.resolve({ data: null, error: null }),
         supabaseAdmin.from("community_notifications").select("id", { count: "exact", head: true }).eq("user_id", userId).is("read_at", null),
         supabaseAdmin.from("community_notifications").select("id, kind, post_id, comment_id, actor_id, created_at, read_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(3),
+        // XP earned by solving since Monday 00:00 Korea time, for the weekly goal (2026-12-30)
+        supabaseAdmin.from("activity_logs").select("xp_change").eq("user_id", userId).eq("action_type", "SOLVE_CORRECT").gte("created_at", koreanWeekStart()).limit(2000),
     ]);
+    const weekXp = data<{ xp_change: number | null }>(weekXpRes, "week xp").reduce((n, r) => n + Math.max(0, Number(r.xp_change || 0)), 0);
 
     const subs = data<Sub>(subsRes, "submissions");
     const starts = data<Start>(startsRes, "starts");
@@ -346,6 +349,8 @@ export async function buildHomeFeed(userId: string, email: string | null | undef
         today: {
             solvedToday,
             goal: DAILY_GOAL,
+            weekXp,
+            weekGoal: WEEKLY_XP_GOAL,
             currentStreak: liveStreak(lastDay, Number(stats?.current_streak || 0)),
             longestStreak: Number(stats?.longest_streak || 0),
             activeToday: lastDay === today,

@@ -55,6 +55,11 @@ export const LIMITS = {
 } as const;
 
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+
+/** A web address in text ("https://…", "http://…", "www.…"): held back for brand-new accounts (2026-12-30) */
+export function hasWebAddress(text: string): boolean {
+    return /\bhttps?:\/\/|\bwww\.[a-z0-9-]/i.test(text);
+}
 export const IMAGE_BUCKET = "community-images";
 
 /** Public address of a stored photo (bucket is public; file names are random) */

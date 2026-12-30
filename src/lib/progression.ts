@@ -104,3 +104,21 @@ export function nextStreak(lastDay: string | null | undefined, current: number, 
 export function liveStreak(lastDay: string | null | undefined, current: number, now = Date.now()): number {
   return lastDay === koreanDay(now) || lastDay === koreanDay(now - 24 * 60 * 60 * 1000) ? current : 0;
 }
+
+// ---- Points policy (2026-12-30) --------------------------------------------------------------------------------
+// RP = skill: decides tiers and the Leaderboard. XP = effort: decides the Level, the weekly goal and what a new
+// account may post in Community. Neither is ever spent.
+
+/** Home's weekly goal: about four Medium problems (a difficulty-5 problem gives 35 XP) */
+export const WEEKLY_XP_GOAL = 150;
+
+/** XP needed before photos and web addresses are allowed in Community (about two solved problems); staff are exempt */
+export const COMMUNITY_TRUST_XP = 50;
+
+/** The start of this week, Monday 00:00 in Korea (the site's day, as for streaks), as an ISO time */
+export function koreanWeekStart(now: number = Date.now()): string {
+  const kst = new Date(now + 9 * 60 * 60 * 1000);
+  const daysSinceMonday = (kst.getUTCDay() + 6) % 7;
+  const mondayKst = Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate() - daysSinceMonday);
+  return new Date(mondayKst - 9 * 60 * 60 * 1000).toISOString();
+}

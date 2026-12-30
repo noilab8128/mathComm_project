@@ -81,7 +81,7 @@ export default function PrivacyPage() {
               </ul>
               <h3 className="font-serif text-xl font-bold text-slate-800 mt-6 mb-2">What other people can see</h3>
               <ul className="list-disc list-inside mt-2 space-y-2">
-                <li><strong>Leaderboard:</strong> anyone, even without an account, can see the top players&apos; nickname, XP and streak. If you have not set a nickname, you are shown as &quot;Anonymous Mathlete&quot;. Your real name and email address are never shown there.</li>
+                <li><strong>Leaderboard:</strong> signed-in members can see ranked students&apos; nickname, profile picture, level, tier, Rating points and number of problems solved; a short top-players list (nickname, XP and streak) may also be shown without an account. If you have not set a nickname, you are shown as &quot;Anonymous Mathlete&quot;. Your real name and email address are never shown there. Staff accounts are not ranked.</li>
                 <li><strong>Community:</strong> signed-in members can see your posts and comments with your nickname and profile picture. If you have not set a nickname, you are shown as &quot;Member&quot;; your real name and email address are not shown. You can set a nickname at any time in Settings.</li>
               </ul>
             </div>

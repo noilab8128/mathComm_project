@@ -60,6 +60,9 @@ export interface TodayInfo {
   longestStreak: number;
   /** Already counted for the streak today */
   activeToday: boolean;
+  /** XP from solving since Monday 00:00 Korea time, and the weekly goal (2026-12-30) */
+  weekXp: number;
+  weekGoal: number;
 }
 
 export interface FieldInfo {
