@@ -27,7 +27,7 @@ export async function GET() {
         const userQuery = adminSupabase
             .schema("next_auth")
             .from("users")
-            .select("id, interested_categories, category_levels, gender, country, language")
+            .select("id, interested_categories, category_levels, gender, country, language, password_hash")
             .eq("email", session.user.email)
             .maybeSingle();
         if (!userId) {
@@ -76,7 +76,8 @@ export async function GET() {
 
         return NextResponse.json({
             // For the settings page only (not kept in the session since 2026-11-20)
-            profile: { gender: userRaw.gender ?? "", country: userRaw.country ?? "", language: userRaw.language ?? "en" },
+            // has_password: email/password account (Google-only accounts have no password to change); never the hash itself
+            profile: { gender: userRaw.gender ?? "", country: userRaw.country ?? "", language: userRaw.language ?? "en", has_password: !!userRaw.password_hash },
             interested_categories: userRaw.interested_categories || [],
             category_levels: userRaw.category_levels || {},
             user_category_levels: userCategoryLevels,
