@@ -1,13 +1,12 @@
 // Site address and search-engine settings (SEO, 2026-12-24).
 //
-// The domain is not final yet. When it is bought:
-//   1. In Netlify, add the domain and make it the primary domain (netlify.app then redirects to it).
-//   2. Set NEXT_PUBLIC_SITE_URL=https://<new domain> in Netlify and redeploy.
-// Until then the address comes from Netlify's own URL variable (the primary domain), or the fallback below.
+// Domain: stepiad.app (bought at Cloudflare, 2026-12-30). In Netlify it is added as the primary domain
+// (mathcomm1.netlify.app then redirects to it) and NEXT_PUBLIC_SITE_URL=https://stepiad.app is set.
+// The address comes from NEXT_PUBLIC_SITE_URL, else Netlify's own URL variable (the primary domain), else the fallback.
 // Canonical links, the sitemap, robots.txt, Open Graph tags and structured data all use SITE_URL.
 import type { Metadata } from "next";
 
-const FALLBACK_URL = "https://mathcomm1.netlify.app";
+const FALLBACK_URL = "https://stepiad.app";
 
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || process.env.URL || FALLBACK_URL).replace(/\/+$/, "");
 

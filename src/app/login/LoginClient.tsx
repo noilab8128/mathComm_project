@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, Suspense } from "react";
+import React, { useState, useEffect, useRef, Suspense } from "react";
 import { signIn, useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { Loader2, CheckCircle2 } from "lucide-react";
@@ -8,7 +8,10 @@ import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { safeNext } from "@/lib/safeNext";
 
-import Turnstile, { useTurnstile } from "react-turnstile";
+import Turnstile from "react-turnstile";
+
+/** The part of a Turnstile widget the login form uses (the library's own types are hidden by src/types/react-turnstile.d.ts) */
+type TurnstileBox = { execute: () => void; reset: () => void };
 import { isValidPassword, PASSWORD_POLICY_MESSAGE } from "@/lib/credentials";
 import { KEEP_SIGNED_IN_COOKIE } from "@/lib/sessionPolicy";
 import { FACEBOOK_LOGIN } from "@/lib/signInMethods";
@@ -39,11 +42,14 @@ function LoginContent({ sample }: { sample: LoginSample }) {
 
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
-    const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+    // Turnstile runs only when an email form is sent (2026-12-31): every token it gives is then checked by the
+    // server (src/lib/turnstile.ts). Google sign-in does not use it; Google has its own bot checks.
+    const turnstileBox = useRef<TurnstileBox | null>(null);
+    const tokenWait = useRef<{ resolve: (token: string) => void; reject: (e: Error) => void } | null>(null);
+    const turnstileUsed = useRef(false);
     // Sign-up only: date of birth and country for the minimum age (src/lib/ageGate.ts)
     const [ageFields, setAgeFields] = useState<AgeFieldsValue>(EMPTY_AGE_FIELDS);
     const [ageBlocked, setAgeBlocked] = useState(false);
-    const turnstile = useTurnstile();
 
     const { status } = useSession();
 
@@ -89,14 +95,29 @@ function LoginContent({ sample }: { sample: LoginSample }) {
         }
     };
 
+    /** Runs the Turnstile check now and waits for its one-time token (a token is single use, so a new one each time) */
+    const getTurnstileToken = () =>
+        new Promise<string>((resolve, reject) => {
+            const box = turnstileBox.current;
+            if (!box) {
+                reject(new Error("The security check is still loading. Please try again in a moment."));
+                return;
+            }
+            tokenWait.current = { resolve, reject };
+            if (turnstileUsed.current) box.reset();
+            turnstileUsed.current = true;
+            box.execute();
+            setTimeout(() => {
+                if (tokenWait.current?.reject === reject) {
+                    tokenWait.current = null;
+                    reject(new Error("The security check took too long. Please try again."));
+                }
+            }, 60_000);
+        });
+
     const handleCredentialsSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setErrorMsg("");
-
-        if (!turnstileToken) {
-            setErrorMsg("Please verify that you are a human first.");
-            return;
-        }
 
         if (!email || !password) {
             setErrorMsg("Please enter both email and password.");
@@ -123,6 +144,7 @@ function LoginContent({ sample }: { sample: LoginSample }) {
 
         try {
             setIsLoading("credentials");
+            const turnstileToken = await getTurnstileToken();
 
             if (isRegistering) {
                 // Register flow
@@ -160,7 +182,6 @@ function LoginContent({ sample }: { sample: LoginSample }) {
             if (result?.error) {
                 setErrorMsg(result.error);
                 setIsLoading(false);
-                turnstile.reset();
             } else {
                 // Success, route to dashboard (or the page that sent them here) manually
                 router.push(afterLogin);
@@ -170,7 +191,6 @@ function LoginContent({ sample }: { sample: LoginSample }) {
             const err = error as Error;
             setErrorMsg(err.message || "An unexpected error occurred.");
             setIsLoading(false);
-            turnstile.reset();
         }
     };
 
@@ -245,7 +265,7 @@ function LoginContent({ sample }: { sample: LoginSample }) {
             <div className={isRegistering ? "mt-8 grid gap-2.5" : "mt-4 grid gap-2.5"}>
                 <Button
                     onClick={() => handleOAuthLogin("google")}
-                    disabled={isLoading !== false || !turnstileToken}
+                    disabled={isLoading !== false}
                     type="button"
                     variant="outline"
                     className="h-10 w-full gap-3 text-slate-800"
@@ -264,7 +284,7 @@ function LoginContent({ sample }: { sample: LoginSample }) {
                 {FACEBOOK_LOGIN && (
                 <Button
                     onClick={() => handleOAuthLogin("facebook")}
-                    disabled={isLoading !== false || !turnstileToken}
+                    disabled={isLoading !== false}
                     type="button"
                     variant="outline"
                     className="h-10 w-full gap-3 text-slate-800"
@@ -327,22 +347,22 @@ function LoginContent({ sample }: { sample: LoginSample }) {
 
                 {isRegistering && <AgeFields value={ageFields} onChange={setAgeFields} idPrefix="signup" selectClassName={input} />}
 
-                {/* Bot Protection Widget: as wide as the fields above it ("flexible"); until it passes, every sign-in
-                    button is off, so say why (UX audit 2026-12-25, L3) */}
-                <div className="min-h-[65px]">
-                    <Turnstile
-                        sitekey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "1x00000000000000000000AA"} // Dummy testing key
-                        onVerify={(token: string) => setTurnstileToken(token)}
-                        theme="light"
-                        size="flexible"
-                        className="w-full"
-                    />
-                    <p className="mt-1 min-h-4 text-xs text-slate-500" aria-live="polite">
-                        {turnstileToken ? "" : "Sign-in buttons turn on after the security check above."}
-                    </p>
-                </div>
+                {/* Bot protection (2026-12-31): runs when the email form is sent (getTurnstileToken), not on page load,
+                    so every token is checked by the server. Hidden unless Cloudflare needs the visitor to click. */}
+                <Turnstile
+                    sitekey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "1x00000000000000000000AA"} // Dummy testing key
+                    execution="execute"
+                    appearance="interaction-only"
+                    theme="light"
+                    size="flexible"
+                    className="w-full"
+                    onLoad={(_widgetId: string, bound: TurnstileBox) => { turnstileBox.current = bound; }}
+                    onVerify={(token: string) => { tokenWait.current?.resolve(token); tokenWait.current = null; }}
+                    onError={() => { tokenWait.current?.reject(new Error("The security check failed. Please try again.")); tokenWait.current = null; }}
+                    onTimeout={() => { tokenWait.current?.reject(new Error("The security check took too long. Please try again.")); tokenWait.current = null; }}
+                />
 
-                <Button type="submit" disabled={isLoading !== false || !turnstileToken} className="h-10 w-full">
+                <Button type="submit" disabled={isLoading !== false} className="h-10 w-full">
                     {isLoading === "credentials" ? <Loader2 className="h-4 w-4 animate-spin" /> : (isRegistering ? "Create account" : "Sign in")}
                 </Button>
             </form>
